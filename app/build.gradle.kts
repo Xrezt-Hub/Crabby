@@ -55,7 +55,7 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.androidx.lifecycle.viewmodel-compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -65,6 +65,6 @@ dependencies {
     implementation(libs.androidx.material.icons.extended)
     implementation(libs.androidx.browser)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.coroutines-android)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
 }
