@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountTree
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
@@ -387,6 +388,21 @@ private fun ActiveStudioWorkspace(
                         Icon(Icons.Rounded.IosShare, contentDescription = "Export .rbxlx", tint = palette.textPrimary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(".rbxlx", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF00F0FF).copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Color(0xFF00F0FF).copy(alpha = 0.65f)),
+                    modifier = Modifier.clickable { viewModel.openForgeScreen(true) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Crabby Forge AI", tint = Color(0xFF00F0FF), modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Forge", color = Color(0xFF00F0FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 Surface(
@@ -765,7 +781,7 @@ private fun ActiveStudioWorkspace(
             title = { Text("Crabby Native vs. Roblox Studio") },
             text = {
                 Text(
-                    "Native in Crabby:\n• Interactive 3D Viewport, Parts, Models, Folders & Terrain Sculpting\n• Luau Script Editor with syntax highlighting, autocomplete & linter\n• Genuine .rbxlx / .rbxmx XML import & export\n• Direct publishing & Experience metadata editing via official Roblox Open Cloud APIs\n• Background MCP Server for Claude, Gemini & ChatGPT\n\nRequires Roblox Studio Desktop:\n• Live local Roblox physics/server playtest engine",
+                    "Native in Crabby:\n• Interactive 3D Viewport, Parts, Models, Folders & Terrain Sculpting\n• Crabby Forge AI: Free on-device 3D Model Maker & High-Tech Forge GUI\n• Luau Script Editor with syntax highlighting, autocomplete & linter\n• Genuine .rbxlx / .rbxmx XML import & export\n• Direct publishing & Experience metadata editing via official Roblox Open Cloud APIs\n• Background MCP Server for Claude, Gemini & ChatGPT\n\nRequires Roblox Studio Desktop:\n• Live local Roblox physics/server playtest engine",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

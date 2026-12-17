@@ -8,6 +8,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.crabby.studio.data.ai.CrabbyAiService
+import com.crabby.studio.data.ai.Forged3DModel
+import com.crabby.studio.data.ai.ForgedGuiDesign
 import com.crabby.studio.data.auth.QuickSignInCodeResult
 import com.crabby.studio.data.auth.RobloxAuthManager
 import com.crabby.studio.data.mcp.CrabbyMcpRuntime
@@ -48,6 +50,7 @@ data class CrabbyUiState(
     val showAuthScreen: Boolean = false,
     val showMcpScreen: Boolean = false,
     val showPublishScreen: Boolean = false,
+    val showForgeScreen: Boolean = false,
     val showNotifications: Boolean = false,
     val projects: List<CrabbyProject> = emptyList(),
     val activeProjectId: String? = null,
@@ -164,6 +167,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showAuthScreen = false,
                 showMcpScreen = false,
                 showPublishScreen = false,
+                showForgeScreen = false,
                 showNotifications = false
             )
         }
@@ -175,6 +179,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showSettings = open,
                 showMcpScreen = false,
                 showPublishScreen = false,
+                showForgeScreen = false,
                 showNotifications = false,
                 storageBytes = if (open) repo.calculateStorageBytes() else it.storageBytes
             )
@@ -188,8 +193,97 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showSettings = false,
                 showAuthScreen = false,
                 showPublishScreen = false,
+                showForgeScreen = false,
                 showNotifications = false,
                 mcpLanIp = CrabbyMcpServer.getLocalLanIp()
+            )
+        }
+    }
+
+    fun openForgeScreen(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                showForgeScreen = open,
+                showSettings = false,
+                showAuthScreen = false,
+                showMcpScreen = false,
+                showPublishScreen = false,
+                showNotifications = false
+            )
+        }
+    }
+
+    fun insertForged3DModel(model: Forged3DModel) {
+        val targetId = _uiState.value.activeProjectId ?: _uiState.value.projects.firstOrNull()?.id
+        if (targetId == null) {
+            createProject(model.name, "Baseplate", openImmediately = true)
+        }
+        val projectId = _uiState.value.activeProjectId ?: _uiState.value.projects.first().id
+        val idMap = model.objects.associate { it.id to UUID.randomUUID().toString() }
+        val clonedObjects = model.objects.map { obj ->
+            obj.copy(
+                id = idMap[obj.id] ?: UUID.randomUUID().toString(),
+                parentId = obj.parentId?.let { idMap[it] }
+            )
+        }
+        val newScript = if (model.optionalLuauScript != null && model.optionalScriptName != null) {
+            ScriptFile(
+                name = model.optionalScriptName,
+                type = ScriptType.Script,
+                content = model.optionalLuauScript
+            )
+        } else null
+
+        mutateProjects { list ->
+            list.map { p ->
+                if (p.id == projectId) {
+                    p.copy(
+                        objects = p.objects + clonedObjects,
+                        scripts = if (newScript != null) p.scripts + newScript else p.scripts,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                } else p
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                activeProjectId = projectId,
+                selectedObjectId = clonedObjects.firstOrNull { it.className != SceneClassName.Model }?.id ?: clonedObjects.firstOrNull()?.id,
+                openScriptIds = if (newScript != null) (state.openScriptIds + newScript.id).distinct() else state.openScriptIds,
+                activeScriptId = newScript?.id ?: state.activeScriptId,
+                showForgeScreen = false,
+                currentTab = MainTab.STUDIO,
+                studioSubMode = 0,
+                statusBanner = "Inserted forged 3D model \"${model.name}\" (${clonedObjects.size - 1} parts)!"
+            )
+        }
+    }
+
+    fun insertForgedGui(gui: ForgedGuiDesign) {
+        val targetId = _uiState.value.activeProjectId ?: _uiState.value.projects.firstOrNull()?.id
+        if (targetId == null) {
+            createProject(gui.name, "Baseplate", openImmediately = true)
+        }
+        val projectId = _uiState.value.activeProjectId ?: _uiState.value.projects.first().id
+        val script = ScriptFile(
+            name = gui.name,
+            type = ScriptType.LocalScript,
+            content = gui.luauScript
+        )
+        mutateProjects { list ->
+            list.map { p ->
+                if (p.id == projectId) p.copy(scripts = p.scripts + script, updatedAt = System.currentTimeMillis()) else p
+            }
+        }
+        _uiState.update { state ->
+            state.copy(
+                activeProjectId = projectId,
+                openScriptIds = (state.openScriptIds + script.id).distinct(),
+                activeScriptId = script.id,
+                showForgeScreen = false,
+                currentTab = MainTab.STUDIO,
+                studioSubMode = 1,
+                statusBanner = "Inserted Forge GUI \"${gui.name}\" into StarterPlayerScripts!"
             )
         }
     }
@@ -201,6 +295,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showSettings = false,
                 showAuthScreen = false,
                 showMcpScreen = false,
+                showForgeScreen = false,
                 showNotifications = false,
                 publishError = null,
                 publishMessage = null
@@ -210,7 +305,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openAuth(open: Boolean) {
         _uiState.update {
-            it.copy(showAuthScreen = open, showMcpScreen = false, showPublishScreen = false, authError = null, quickSignInCode = null)
+            it.copy(showAuthScreen = open, showMcpScreen = false, showPublishScreen = false, showForgeScreen = false, authError = null, quickSignInCode = null)
         }
     }
 

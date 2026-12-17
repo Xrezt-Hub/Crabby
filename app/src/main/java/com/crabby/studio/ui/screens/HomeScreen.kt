@@ -301,7 +301,7 @@ fun HomeScreen(
             }
         }
 
-        // Quick Access 2x2 Grid + MCP Connectors Banner
+        // Quick Access 2x2 Grid + Forge AI + MCP Connectors Banner
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -354,6 +354,40 @@ fun HomeScreen(
                         onClick = { viewModel.selectTab(MainTab.LEARN) },
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                // Crabby Forge AI Card (High-Tech 3D Model & GUI Maker - Free)
+                CrabbyGlassCard(
+                    onClick = { viewModel.openForgeScreen(true) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF00F0FF).copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "Crabby Forge AI", tint = Color(0xFF00F0FF), modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("Crabby Forge AI", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                                Text(
+                                    "High-Tech 3D Model Maker & Forge GUI • 100% Free",
+                                    color = Color(0xFF00F0FF),
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = Color(0xFF00F0FF), modifier = Modifier.size(18.dp))
+                    }
                 }
 
                 // MCP Connectors Quick Card (Claude, Gemini, ChatGPT)
