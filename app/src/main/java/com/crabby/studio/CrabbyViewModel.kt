@@ -21,6 +21,7 @@ import com.crabby.studio.data.model.ChatSession
 import com.crabby.studio.data.model.CrabbyProject
 import com.crabby.studio.data.model.MarketplaceAsset
 import com.crabby.studio.data.model.McpLogEntry
+import com.crabby.studio.data.model.RobloxUniverseInfo
 import com.crabby.studio.data.model.RobloxUserSession
 import com.crabby.studio.data.model.SceneClassName
 import com.crabby.studio.data.model.SceneObject
@@ -30,6 +31,7 @@ import com.crabby.studio.data.model.TerrainCell
 import com.crabby.studio.data.model.TerrainMaterial
 import com.crabby.studio.data.model.Vec3
 import com.crabby.studio.data.roblox.RbxlxSerializer
+import com.crabby.studio.data.roblox.RobloxOpenCloudService
 import com.crabby.studio.data.storage.CrabbyRepository
 import com.crabby.studio.ui.components.MainTab
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +47,7 @@ data class CrabbyUiState(
     val showSettings: Boolean = false,
     val showAuthScreen: Boolean = false,
     val showMcpScreen: Boolean = false,
+    val showPublishScreen: Boolean = false,
     val showNotifications: Boolean = false,
     val projects: List<CrabbyProject> = emptyList(),
     val activeProjectId: String? = null,
@@ -66,6 +69,10 @@ data class CrabbyUiState(
     val mcpServerRunning: Boolean = false,
     val mcpLanIp: String = "127.0.0.1",
     val mcpLogs: List<McpLogEntry> = emptyList(),
+    val publishLoading: Boolean = false,
+    val publishMessage: String? = null,
+    val publishError: String? = null,
+    val loadedUniverse: RobloxUniverseInfo? = null,
     val statusBanner: String? = null
 ) {
     val activeProject: CrabbyProject?
@@ -87,6 +94,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
     private val repo = CrabbyRepository(appContext)
     val authManager = RobloxAuthManager()
     private val aiService = CrabbyAiService()
+    private val openCloud = RobloxOpenCloudService()
 
     private val _uiState = MutableStateFlow(CrabbyUiState())
     val uiState: StateFlow<CrabbyUiState> = _uiState.asStateFlow()
@@ -121,7 +129,6 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
             mcpLogs = CrabbyMcpRuntime.logs.value
         )
 
-        // Sync live background Foreground Service state, logs, and disk mutations
         viewModelScope.launch {
             CrabbyMcpRuntime.isRunning.collect { running ->
                 _uiState.update { it.copy(mcpServerRunning = running) }
@@ -156,6 +163,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showSettings = false,
                 showAuthScreen = false,
                 showMcpScreen = false,
+                showPublishScreen = false,
                 showNotifications = false
             )
         }
@@ -166,6 +174,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 showSettings = open,
                 showMcpScreen = false,
+                showPublishScreen = false,
                 showNotifications = false,
                 storageBytes = if (open) repo.calculateStorageBytes() else it.storageBytes
             )
@@ -178,15 +187,30 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showMcpScreen = open,
                 showSettings = false,
                 showAuthScreen = false,
+                showPublishScreen = false,
                 showNotifications = false,
                 mcpLanIp = CrabbyMcpServer.getLocalLanIp()
             )
         }
     }
 
+    fun openPublishScreen(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                showPublishScreen = open,
+                showSettings = false,
+                showAuthScreen = false,
+                showMcpScreen = false,
+                showNotifications = false,
+                publishError = null,
+                publishMessage = null
+            )
+        }
+    }
+
     fun openAuth(open: Boolean) {
         _uiState.update {
-            it.copy(showAuthScreen = open, showMcpScreen = false, authError = null, quickSignInCode = null)
+            it.copy(showAuthScreen = open, showMcpScreen = false, showPublishScreen = false, authError = null, quickSignInCode = null)
         }
     }
 
@@ -200,6 +224,128 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun showBanner(msg: String) {
         _uiState.update { it.copy(statusBanner = msg) }
+    }
+
+    // ─── Roblox Open Cloud Publishing & Experience Profile Editing ───────────────
+
+    fun updateProjectRobloxIds(projectId: String, universeId: String, placeId: String) {
+        mutateProjects { list ->
+            list.map { p ->
+                if (p.id == projectId) p.copy(
+                    robloxUniverseId = universeId.trim(),
+                    robloxPlaceId = placeId.trim(),
+                    updatedAt = System.currentTimeMillis()
+                ) else p
+            }
+        }
+    }
+
+    fun publishProjectToRoblox(projectId: String, publishLive: Boolean) {
+        val proj = _uiState.value.projects.firstOrNull { it.id == projectId } ?: return
+        val apiKey = _uiState.value.settings.robloxOpenCloudApiKey
+        viewModelScope.launch {
+            _uiState.update { it.copy(publishLoading = true, publishError = null, publishMessage = null) }
+            val xml = RbxlxSerializer.exportToRbxlx(proj)
+            val res = openCloud.publishPlace(
+                universeId = proj.robloxUniverseId,
+                placeId = proj.robloxPlaceId,
+                apiKey = apiKey,
+                rbxlxXml = xml,
+                publishLive = publishLive
+            )
+            if (res.isSuccess) {
+                val version = res.getOrThrow()
+                val now = System.currentTimeMillis()
+                mutateProjects { list ->
+                    list.map { p ->
+                        if (p.id == proj.id) p.copy(lastPublishedVersion = version, lastPublishedAt = now, updatedAt = now) else p
+                    }
+                }
+                val actionWord = if (publishLive) "Published LIVE" else "Saved draft"
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        publishMessage = "$actionWord to Roblox! Version #$version",
+                        statusBanner = "$actionWord (v$version) on Roblox!"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        publishError = res.exceptionOrNull()?.message ?: "Publish failed"
+                    )
+                }
+            }
+        }
+    }
+
+    fun fetchRobloxUniverseProfile(universeId: String) {
+        val apiKey = _uiState.value.settings.robloxOpenCloudApiKey
+        viewModelScope.launch {
+            _uiState.update { it.copy(publishLoading = true, publishError = null, publishMessage = null) }
+            val res = openCloud.fetchUniverse(universeId, apiKey)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        loadedUniverse = res.getOrThrow(),
+                        publishMessage = "Loaded live Roblox Experience metadata"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        publishError = res.exceptionOrNull()?.message ?: "Failed to load Experience"
+                    )
+                }
+            }
+        }
+    }
+
+    fun saveRobloxUniverseProfile(
+        universeId: String,
+        displayName: String,
+        description: String,
+        desktopEnabled: Boolean,
+        mobileEnabled: Boolean,
+        tabletEnabled: Boolean,
+        consoleEnabled: Boolean,
+        voiceChatEnabled: Boolean
+    ) {
+        val apiKey = _uiState.value.settings.robloxOpenCloudApiKey
+        viewModelScope.launch {
+            _uiState.update { it.copy(publishLoading = true, publishError = null, publishMessage = null) }
+            val res = openCloud.updateUniverse(
+                universeId = universeId,
+                apiKey = apiKey,
+                displayName = displayName,
+                description = description,
+                desktopEnabled = desktopEnabled,
+                mobileEnabled = mobileEnabled,
+                tabletEnabled = tabletEnabled,
+                consoleEnabled = consoleEnabled,
+                voiceChatEnabled = voiceChatEnabled
+            )
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        loadedUniverse = res.getOrThrow(),
+                        publishMessage = "Updated Experience profile on Roblox!",
+                        statusBanner = "Saved Experience settings to Roblox!"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        publishError = res.exceptionOrNull()?.message ?: "Update failed"
+                    )
+                }
+            }
+        }
     }
 
     // ─── Background MCP Foreground Service & Connectors ──────────────────────────

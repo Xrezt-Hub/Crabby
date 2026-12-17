@@ -103,7 +103,24 @@ data class CrabbyProject(
     val objects: List<SceneObject> = emptyList(),
     val scripts: List<ScriptFile> = emptyList(),
     val terrain: List<TerrainCell> = emptyList(),
-    val accentHex: Long = 0xFF9B6BFF
+    val accentHex: Long = 0xFF9B6BFF,
+    val robloxUniverseId: String = "",
+    val robloxPlaceId: String = "",
+    val lastPublishedVersion: Int? = null,
+    val lastPublishedAt: Long? = null
+)
+
+data class RobloxUniverseInfo(
+    val universeId: String,
+    val displayName: String,
+    val description: String,
+    val visibility: String,
+    val desktopEnabled: Boolean,
+    val mobileEnabled: Boolean,
+    val tabletEnabled: Boolean,
+    val consoleEnabled: Boolean,
+    val voiceChatEnabled: Boolean,
+    val updateTime: String
 )
 
 @Serializable
@@ -231,6 +248,7 @@ data class AppSettings(
     val aiApiKey: String = "",
     val aiModel: String = "gemini-2.0-flash",
     val robloxOAuthClientId: String = "",
+    val robloxOpenCloudApiKey: String = "",
     val analyticsEnabled: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
     val mcpPort: Int = 3842,
