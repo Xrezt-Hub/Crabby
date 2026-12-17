@@ -50,6 +50,7 @@ import com.crabby.studio.ui.screens.AuthScreen
 import com.crabby.studio.ui.screens.HomeScreen
 import com.crabby.studio.ui.screens.LearnScreen
 import com.crabby.studio.ui.screens.MarketplaceScreen
+import com.crabby.studio.ui.screens.McpConnectorsScreen
 import com.crabby.studio.ui.screens.SettingsScreen
 import com.crabby.studio.ui.screens.StudioScreen
 import com.crabby.studio.ui.theme.CrabbyTheme
@@ -125,6 +126,13 @@ private fun CrabbyAppRoot(state: CrabbyUiState, viewModel: CrabbyViewModel) {
                         viewModel.completeOnboarding()
                         viewModel.openAuth(true)
                     }
+                )
+            }
+            state.showMcpScreen -> {
+                McpConnectorsScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onBack = { viewModel.openMcpConnectors(false) }
                 )
             }
             state.showAuthScreen -> {
@@ -263,7 +271,7 @@ private fun OnboardingView(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Build 3D Roblox worlds, write highlighted Luau scripts, export real .rbxlx files, and code alongside Crabby AI — right from Android.",
+                text = "Build 3D Roblox worlds, write highlighted Luau scripts, export real .rbxlx files, and connect Claude, Gemini & ChatGPT via MCP.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = palette.textSecondary,
                 textAlign = TextAlign.Center

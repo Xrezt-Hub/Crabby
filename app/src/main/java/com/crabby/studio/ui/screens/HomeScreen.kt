@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.School
@@ -169,7 +170,7 @@ fun HomeScreen(
             }
         }
 
-        // Live Search Results (when user types in search bar)
+        // Live Search Results
         if (searchQuery.isNotBlank()) {
             val matchedProjects = state.projects.filter { it.name.contains(searchQuery, ignoreCase = true) }
             val matchedAssets = CrabbyCatalog.marketplaceAssets.filter {
@@ -228,7 +229,7 @@ fun HomeScreen(
             }
         }
 
-        // Welcome Hero Banner with Original Crabby Mascot
+        // Welcome Hero Banner with Sleek 2D Crabby Mascot
         item {
             val heroShape = RoundedCornerShape(26.dp)
             Box(
@@ -264,7 +265,7 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "3D parts, Luau scripts, and Crabby AI in your pocket.",
+                            text = "3D parts, Luau scripts, and AI MCP connectors in your pocket.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.textSecondary
                         )
@@ -300,7 +301,7 @@ fun HomeScreen(
             }
         }
 
-        // Quick Access 2x2 Grid
+        // Quick Access 2x2 Grid + MCP Connectors Banner
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -353,6 +354,41 @@ fun HomeScreen(
                         onClick = { viewModel.selectTab(MainTab.LEARN) },
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                // MCP Connectors Quick Card (Claude, Gemini, ChatGPT)
+                CrabbyGlassCard(
+                    onClick = { viewModel.openMcpConnectors(true) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.accentPrimary.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Hub, contentDescription = "MCP Connectors", tint = palette.accentSoft, modifier = Modifier.size(20.dp))
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("MCP Connectors", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                                Text(
+                                    if (state.mcpServerRunning) "Server Online • Claude, Gemini & ChatGPT"
+                                    else "Connect Claude, Gemini & ChatGPT to Studio",
+                                    color = if (state.mcpServerRunning) palette.mintSuccess else palette.textSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }
@@ -426,7 +462,7 @@ fun HomeScreen(
             }
         }
 
-        // Community & Recommended Resources
+        // Recommended Resources
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Recommended Resources", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,30 @@ fun SettingsScreen(
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = palette.textPrimary)
             }
             Text("Settings", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
+        }
+
+        // MCP Connectors Shortcut Card
+        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("MCP Connectors", style = MaterialTheme.typography.titleMedium, color = palette.accentSoft)
+                    Text(
+                        if (state.mcpServerRunning) "Online • Claude, Gemini & ChatGPT ready"
+                        else "Connect Claude, Gemini & ChatGPT to Crabby Studio",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                CrabbyPrimaryPill(
+                    text = "Open",
+                    icon = Icons.Rounded.Hub,
+                    onClick = { viewModel.openMcpConnectors(true) }
+                )
+            }
         }
 
         // Account Settings
