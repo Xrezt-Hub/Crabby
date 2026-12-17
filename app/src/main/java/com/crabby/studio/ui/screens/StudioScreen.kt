@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Transform
@@ -209,7 +210,8 @@ private fun ProjectManagerView(
                             Column {
                                 Text(project.name, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                                 Text(
-                                    "${project.template} • ${project.objects.size} objects • ${project.scripts.size} scripts",
+                                    "${project.template} • ${project.objects.size} objects • ${project.scripts.size} scripts" +
+                                        (project.lastPublishedVersion?.let { " • v$it" } ?: ""),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.textSecondary
                                 )
@@ -368,22 +370,38 @@ private fun ActiveStudioWorkspace(
                     Text("${project.objects.size} objs • ${project.scripts.size} scripts", fontSize = 11.sp, color = palette.textSecondary)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showCompatInfo = true }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Info, contentDescription = "Platform capabilities", tint = palette.textSecondary, modifier = Modifier.size(19.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { showCompatInfo = true }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Info, contentDescription = "Capabilities", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = palette.accentPrimary.copy(alpha = 0.22f),
+                    color = palette.surfaceGlass,
+                    border = BorderStroke(1.dp, palette.borderSubtle),
                     modifier = Modifier.clickable { viewModel.exportActiveProjectRbxlx(context) }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.IosShare, contentDescription = "Export .rbxlx", tint = palette.accentSoft, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(".rbxlx", color = palette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Rounded.IosShare, contentDescription = "Export .rbxlx", tint = palette.textPrimary, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(".rbxlx", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.accentPrimary.copy(alpha = 0.28f),
+                    border = BorderStroke(1.dp, palette.accentPrimary),
+                    modifier = Modifier.clickable { viewModel.openPublishScreen(true) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Publish, contentDescription = "Publish to Roblox", tint = palette.accentSoft, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Publish", color = palette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -426,7 +444,6 @@ private fun ActiveStudioWorkspace(
 
         when (state.studioSubMode) {
             0 -> {
-                // 3D Viewport Mode
                 Viewport3DCanvas(
                     objects = project.objects,
                     terrain = project.terrain,
@@ -443,7 +460,6 @@ private fun ActiveStudioWorkspace(
 
                 Spacer(Modifier.height(8.dp))
 
-                // Axis & Snap Bar when Move/Rotate/Scale active
                 if (activeTool != TransformTool.SELECT) {
                     Row(
                         modifier = Modifier
@@ -491,7 +507,6 @@ private fun ActiveStudioWorkspace(
                     }
                 }
 
-                // Bottom Mobile Tool Dock
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -509,7 +524,6 @@ private fun ActiveStudioWorkspace(
             }
 
             1 -> {
-                // Luau Script Editor Mode
                 ScriptEditorView(
                     scripts = project.scripts,
                     openScriptIds = state.openScriptIds,
@@ -525,7 +539,6 @@ private fun ActiveStudioWorkspace(
             }
 
             2 -> {
-                // Terrain Editor Mode
                 Viewport3DCanvas(
                     objects = project.objects,
                     terrain = project.terrain,
@@ -598,7 +611,6 @@ private fun ActiveStudioWorkspace(
         }
     }
 
-    // Add Part / Folder / Model Bottom Sheet
     if (showAddPartSheet) {
         ModalBottomSheet(onDismissRequest = { showAddPartSheet = false }, containerColor = palette.bgElevated) {
             Column(
@@ -647,7 +659,6 @@ private fun ActiveStudioWorkspace(
         }
     }
 
-    // Explorer Bottom Sheet
     if (showExplorerSheet) {
         ModalBottomSheet(onDismissRequest = { showExplorerSheet = false }, containerColor = palette.bgElevated) {
             Column(
@@ -728,7 +739,6 @@ private fun ActiveStudioWorkspace(
         }
     }
 
-    // Properties Inspector Bottom Sheet
     if (showPropertiesSheet) {
         ModalBottomSheet(onDismissRequest = { showPropertiesSheet = false }, containerColor = palette.bgElevated) {
             if (selectedObj == null) {
@@ -755,7 +765,7 @@ private fun ActiveStudioWorkspace(
             title = { Text("Crabby Native vs. Roblox Studio") },
             text = {
                 Text(
-                    "Native in Crabby:\n• Interactive 3D Viewport, Parts, Models, Folders & Terrain Sculpting\n• Luau Script Editor with syntax highlighting, autocomplete & linter\n• Genuine .rbxlx / .rbxmx XML import & export\n• Crabby AI, Marketplace Prefabs & Learning Center\n\nRequires Roblox Studio Desktop:\n• Live Roblox physics/server playtesting\n• Direct publishing to Roblox servers without Open Cloud API keys",
+                    "Native in Crabby:\n• Interactive 3D Viewport, Parts, Models, Folders & Terrain Sculpting\n• Luau Script Editor with syntax highlighting, autocomplete & linter\n• Genuine .rbxlx / .rbxmx XML import & export\n• Direct publishing & Experience metadata editing via official Roblox Open Cloud APIs\n• Background MCP Server for Claude, Gemini & ChatGPT\n\nRequires Roblox Studio Desktop:\n• Live local Roblox physics/server playtest engine",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,30 @@ fun SettingsScreen(
             Text("Settings", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
         }
 
+        // Publish & Edit Roblox Experiences Shortcut Card
+        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Publish & Edit on Roblox", style = MaterialTheme.typography.titleMedium, color = palette.accentSoft)
+                    Text(
+                        "Upload .rbxlx directly to your Roblox profile and edit Experience title, description & devices",
+                        color = palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                CrabbyPrimaryPill(
+                    text = "Publish",
+                    icon = Icons.Rounded.Publish,
+                    onClick = { viewModel.openPublishScreen(true) }
+                )
+            }
+        }
+
         // MCP Connectors Shortcut Card
         CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -77,12 +102,13 @@ fun SettingsScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("MCP Connectors", style = MaterialTheme.typography.titleMedium, color = palette.accentSoft)
                     Text(
-                        if (state.mcpServerRunning) "Online • Claude, Gemini & ChatGPT ready"
+                        if (state.mcpServerRunning) "Background Service Online • Claude, Gemini & ChatGPT"
                         else "Connect Claude, Gemini & ChatGPT to Crabby Studio",
                         color = palette.textSecondary,
                         fontSize = 12.sp
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 CrabbyPrimaryPill(
                     text = "Open",
                     icon = Icons.Rounded.Hub,

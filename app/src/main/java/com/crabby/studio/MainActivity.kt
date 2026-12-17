@@ -51,6 +51,7 @@ import com.crabby.studio.ui.screens.HomeScreen
 import com.crabby.studio.ui.screens.LearnScreen
 import com.crabby.studio.ui.screens.MarketplaceScreen
 import com.crabby.studio.ui.screens.McpConnectorsScreen
+import com.crabby.studio.ui.screens.RobloxPublishScreen
 import com.crabby.studio.ui.screens.SettingsScreen
 import com.crabby.studio.ui.screens.StudioScreen
 import com.crabby.studio.ui.theme.CrabbyTheme
@@ -128,6 +129,13 @@ private fun CrabbyAppRoot(state: CrabbyUiState, viewModel: CrabbyViewModel) {
                     }
                 )
             }
+            state.showPublishScreen -> {
+                RobloxPublishScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onBack = { viewModel.openPublishScreen(false) }
+                )
+            }
             state.showMcpScreen -> {
                 McpConnectorsScreen(
                     state = state,
@@ -192,7 +200,6 @@ private fun CrabbyAppRoot(state: CrabbyUiState, viewModel: CrabbyViewModel) {
         }
     }
 
-    // Notifications Modal Sheet
     if (state.showNotifications) {
         ModalBottomSheet(onDismissRequest = { viewModel.openNotifications(false) }, containerColor = palette.bgElevated) {
             Column(
@@ -271,7 +278,7 @@ private fun OnboardingView(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Build 3D Roblox worlds, write highlighted Luau scripts, export real .rbxlx files, and connect Claude, Gemini & ChatGPT via MCP.",
+                text = "Build 3D Roblox worlds, write highlighted Luau scripts, publish straight to Roblox Open Cloud, and connect Claude, Gemini & ChatGPT via MCP.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = palette.textSecondary,
                 textAlign = TextAlign.Center
