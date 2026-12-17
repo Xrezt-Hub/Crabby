@@ -47,6 +47,7 @@ import com.crabby.studio.ui.components.CrabbyPrimaryPill
 import com.crabby.studio.ui.components.MainTab
 import com.crabby.studio.ui.screens.AiAssistantScreen
 import com.crabby.studio.ui.screens.AuthScreen
+import com.crabby.studio.ui.screens.CrabbyForgeScreen
 import com.crabby.studio.ui.screens.HomeScreen
 import com.crabby.studio.ui.screens.LearnScreen
 import com.crabby.studio.ui.screens.MarketplaceScreen
@@ -127,6 +128,13 @@ private fun CrabbyAppRoot(state: CrabbyUiState, viewModel: CrabbyViewModel) {
                         viewModel.completeOnboarding()
                         viewModel.openAuth(true)
                     }
+                )
+            }
+            state.showForgeScreen -> {
+                CrabbyForgeScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onBack = { viewModel.openForgeScreen(false) }
                 )
             }
             state.showPublishScreen -> {
