@@ -5,7 +5,6 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,12 +18,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -66,10 +70,13 @@ fun RobloxPublishScreen(
     val context = LocalContext.current
 
     val project = state.activeProject ?: state.projects.firstOrNull()
-    var universeId by remember(project?.id) { mutableStateOf(project?.robloxUniverseId.orEmpty()) }
-    var placeId by remember(project?.id) { mutableStateOf(project?.robloxPlaceId.orEmpty()) }
+    var universeId by remember(project?.id, project?.robloxUniverseId) { mutableStateOf(project?.robloxUniverseId.orEmpty()) }
+    var placeId by remember(project?.id, project?.robloxPlaceId) { mutableStateOf(project?.robloxPlaceId.orEmpty()) }
 
     val loaded = state.loadedUniverse
+    val currentVisibility = (loaded?.visibility ?: project?.robloxVisibility ?: "PRIVATE").uppercase()
+    val isPublic = currentVisibility == "PUBLIC"
+
     var expName by remember(loaded?.displayName, project?.name) {
         mutableStateOf(loaded?.displayName ?: project?.name.orEmpty())
     }
@@ -94,6 +101,12 @@ fun RobloxPublishScreen(
         }
     }
 
+    val robloxProfileCreationsUrl = if (state.session.userId.isNotBlank() && !state.session.userId.startsWith("local_")) {
+        "https://www.roblox.com/users/${state.session.userId}/profile#!/creations"
+    } else {
+        "https://www.roblox.com/my/profile#!/creations"
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -107,8 +120,8 @@ fun RobloxPublishScreen(
                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Back", tint = palette.textPrimary)
             }
             Column {
-                Text("Publish to Roblox", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
-                Text("Official Roblox Open Cloud Places v1 & Universes v2", color = palette.textSecondary, fontSize = 12.sp)
+                Text("Publish to Roblox Profile", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
+                Text("Create, Publish, Set Public & Add to Profile", color = palette.textSecondary, fontSize = 12.sp)
             }
         }
 
@@ -120,7 +133,7 @@ fun RobloxPublishScreen(
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Roblox Open Cloud Key", style = MaterialTheme.typography.titleMedium, color = palette.accentSoft)
                     Text(
-                        "Create a key with universe-places:write & universe:write on Creator Hub. Stored locally on your device.",
+                        "Enable universe-places:write, universe:write, and legacy-universe:manage on Creator Hub. Stored only on your device.",
                         color = palette.textSecondary,
                         fontSize = 11.sp
                     )
@@ -164,24 +177,48 @@ fun RobloxPublishScreen(
             return
         }
 
-        // Target Experience & Place Publishing Card
+        // Target Experience & One-Tap Create / Publish Card
         CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text("Target Experience (${project.name})", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
             if (project.lastPublishedVersion != null) {
                 Text(
-                    "Last published to Roblox: Version #${project.lastPublishedVersion}",
-                    color = palette.mintSuccess,
+                    "Published on Roblox: Version #${project.lastPublishedVersion} • $currentVisibility",
+                    color = if (isPublic) palette.mintSuccess else palette.accentSoft,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // One-Tap Create New Experience on Roblox
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.accentPrimary.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, palette.accentPrimary.copy(alpha = 0.5f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !state.publishLoading) {
+                        viewModel.createAndPublishNewRobloxExperience(project.id)
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.AddCircle, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Create Brand-New Game on Roblox & Publish", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = universeId,
                     onValueChange = { universeId = it },
                     label = { Text("Universe ID") },
-                    placeholder = { Text("e.g. 5123456789") },
+                    placeholder = { Text("Auto-filled or paste") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -189,7 +226,7 @@ fun RobloxPublishScreen(
                     value = placeId,
                     onValueChange = { placeId = it },
                     label = { Text("Place ID") },
-                    placeholder = { Text("e.g. 14987654321") },
+                    placeholder = { Text("Auto-filled or paste") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -205,7 +242,7 @@ fun RobloxPublishScreen(
                 ) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = palette.accentSoft)
                     Spacer(Modifier.width(10.dp))
-                    Text("Uploading .rbxlx to Roblox Open Cloud...", color = palette.textSecondary, fontSize = 12.sp)
+                    Text("Syncing with Roblox Open Cloud...", color = palette.textSecondary, fontSize = 12.sp)
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,27 +272,6 @@ fun RobloxPublishScreen(
                     }
                 }
             }
-
-            if (placeId.isNotBlank()) {
-                Spacer(Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.accentPrimary.copy(alpha = 0.16f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { openBrowser("https://www.roblox.com/games/${placeId.trim()}") }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("View Experience on Roblox.com", color = palette.accentSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
         }
 
         // Status / Error Feedback
@@ -276,7 +292,143 @@ fun RobloxPublishScreen(
                 border = BorderStroke(1.dp, palette.coralHighlight.copy(alpha = 0.45f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(state.publishError, color = palette.coralHighlight, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(state.publishError, color = palette.coralHighlight, fontSize = 12.sp)
+                    if (universeId.isNotBlank() && state.publishError.contains("Maturity", ignoreCase = true)) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.bgElevated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    openBrowser("https://create.roblox.com/dashboard/creations/experiences/${universeId.trim()}/audience")
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Complete Maturity Questionnaire on Creator Hub", color = palette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Add to Roblox Profile & Visibility Card
+        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Show on Your Roblox Profile", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text(
+                        "Make your experience Public via Open Cloud, then pin it to your Roblox Profile's Creations tab.",
+                        color = palette.textSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isPublic) palette.mintSuccess.copy(alpha = 0.2f) else palette.bgElevated,
+                    border = BorderStroke(1.dp, if (isPublic) palette.mintSuccess else palette.borderSubtle)
+                ) {
+                    Text(
+                        text = currentVisibility,
+                        color = if (isPublic) palette.mintSuccess else palette.textSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CrabbyPrimaryPill(
+                    text = if (isPublic) "Make Private" else "Make Public",
+                    icon = if (isPublic) Icons.Rounded.Lock else Icons.Rounded.Public,
+                    onClick = {
+                        viewModel.setProjectRobloxVisibility(
+                            projectId = project.id,
+                            universeId = universeId,
+                            makePublic = !isPublic
+                        )
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                if (universeId.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = palette.bgElevated,
+                        border = BorderStroke(1.dp, palette.borderSubtle),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                openBrowser("https://create.roblox.com/dashboard/creations/experiences/${universeId.trim()}/audience")
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Maturity Rating", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            if (placeId.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.accentPrimary.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            viewModel.markAddedToRobloxProfile(project.id, true)
+                            openBrowser("https://www.roblox.com/games/${placeId.trim()}")
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Person, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Open Game Page → Tap ⋯ → Add to Profile", color = palette.accentSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.bgElevated,
+                    border = BorderStroke(1.dp, palette.borderSubtle),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openBrowser(robloxProfileCreationsUrl) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = palette.textPrimary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("View My Roblox Profile Creations Tab", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
             }
         }
 

@@ -107,7 +107,9 @@ data class CrabbyProject(
     val robloxUniverseId: String = "",
     val robloxPlaceId: String = "",
     val lastPublishedVersion: Int? = null,
-    val lastPublishedAt: Long? = null
+    val lastPublishedAt: Long? = null,
+    val robloxVisibility: String = "PRIVATE",
+    val addedToRobloxProfile: Boolean = false
 )
 
 data class RobloxUniverseInfo(

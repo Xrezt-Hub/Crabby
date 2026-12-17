@@ -240,6 +240,119 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun createAndPublishNewRobloxExperience(projectId: String) {
+        val proj = _uiState.value.projects.firstOrNull { it.id == projectId } ?: return
+        val apiKey = _uiState.value.settings.robloxOpenCloudApiKey
+        viewModelScope.launch {
+            _uiState.update { it.copy(publishLoading = true, publishError = null, publishMessage = null) }
+            val created = openCloud.createExperience(apiKey)
+            if (created.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        publishError = created.exceptionOrNull()?.message ?: "Could not create new Experience on Roblox"
+                    )
+                }
+                return@launch
+            }
+            val exp = created.getOrThrow()
+            mutateProjects { list ->
+                list.map { p ->
+                    if (p.id == proj.id) p.copy(
+                        robloxUniverseId = exp.universeId,
+                        robloxPlaceId = exp.rootPlaceId,
+                        updatedAt = System.currentTimeMillis()
+                    ) else p
+                }
+            }
+
+            // Immediately publish the .rbxlx build into the newly created experience
+            val xml = RbxlxSerializer.exportToRbxlx(proj)
+            val pubRes = openCloud.publishPlace(
+                universeId = exp.universeId,
+                placeId = exp.rootPlaceId,
+                apiKey = apiKey,
+                rbxlxXml = xml,
+                publishLive = true
+            )
+            val version = pubRes.getOrNull()
+            val now = System.currentTimeMillis()
+            if (version != null) {
+                mutateProjects { list ->
+                    list.map { p ->
+                        if (p.id == proj.id) p.copy(lastPublishedVersion = version, lastPublishedAt = now, updatedAt = now) else p
+                    }
+                }
+            }
+
+            // Sync project title & description onto the newly created Roblox Experience
+            val metaRes = openCloud.updateUniverse(
+                universeId = exp.universeId,
+                apiKey = apiKey,
+                displayName = proj.name,
+                description = proj.description.ifBlank { "Created with Crabby Mobile Studio" },
+                desktopEnabled = true,
+                mobileEnabled = true,
+                tabletEnabled = true,
+                consoleEnabled = false,
+                voiceChatEnabled = false
+            )
+
+            _uiState.update {
+                it.copy(
+                    publishLoading = false,
+                    loadedUniverse = metaRes.getOrNull() ?: it.loadedUniverse,
+                    publishMessage = buildString {
+                        append("Created new Roblox Experience (Universe ${exp.universeId}, Place ${exp.rootPlaceId})")
+                        if (version != null) append(" and published Version #$version!")
+                        append(" Tap 'Make Public' below to show it on your Roblox profile.")
+                    },
+                    publishError = if (pubRes.isFailure) pubRes.exceptionOrNull()?.message else null,
+                    statusBanner = "New Roblox Experience created!"
+                )
+            }
+        }
+    }
+
+    fun setProjectRobloxVisibility(projectId: String, universeId: String, makePublic: Boolean) {
+        val apiKey = _uiState.value.settings.robloxOpenCloudApiKey
+        viewModelScope.launch {
+            _uiState.update { it.copy(publishLoading = true, publishError = null, publishMessage = null) }
+            val res = openCloud.setUniversePublic(universeId, apiKey, makePublic)
+            if (res.isSuccess) {
+                val info = res.getOrThrow()
+                mutateProjects { list ->
+                    list.map { p ->
+                        if (p.id == projectId) p.copy(robloxVisibility = info.visibility, updatedAt = System.currentTimeMillis()) else p
+                    }
+                }
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        loadedUniverse = info,
+                        publishMessage = "Experience is now ${info.visibility} on Roblox!",
+                        statusBanner = "Game visibility set to ${info.visibility}!"
+                    )
+                }
+            } else {
+                _uiState.update {
+                    it.copy(
+                        publishLoading = false,
+                        publishError = res.exceptionOrNull()?.message ?: "Failed to update visibility"
+                    )
+                }
+            }
+        }
+    }
+
+    fun markAddedToRobloxProfile(projectId: String, added: Boolean) {
+        mutateProjects { list ->
+            list.map { p ->
+                if (p.id == projectId) p.copy(addedToRobloxProfile = added, updatedAt = System.currentTimeMillis()) else p
+            }
+        }
+    }
+
     fun publishProjectToRoblox(projectId: String, publishLive: Boolean) {
         val proj = _uiState.value.projects.firstOrNull { it.id == projectId } ?: return
         val apiKey = _uiState.value.settings.robloxOpenCloudApiKey
