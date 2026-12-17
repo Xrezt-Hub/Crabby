@@ -5,78 +5,64 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Left legs -->
-    <path
-        android:fillColor="#7B43D4"
-        android:pathData="M34,64 C26,64 23,70 25,74 C27,76 31,72 37,69 Z" />
-    <path
-        android:fillColor="#864CE0"
-        android:pathData="M38,68 C31,71 29,77 32,80 C35,81 38,76 42,72 Z" />
-
-    <!-- Right legs -->
-    <path
-        android:fillColor="#7B43D4"
-        android:pathData="M74,64 C82,64 85,70 83,74 C81,76 77,72 71,69 Z" />
-    <path
-        android:fillColor="#864CE0"
-        android:pathData="M70,68 C77,71 79,77 76,80 C73,81 70,76 66,72 Z" />
-
-    <!-- Left Claw Arm & Pincer -->
-    <path
-        android:fillColor="#8E52E8"
-        android:pathData="M33,56 C24,52 22,42 26,34 C29,29 36,31 35,38 C34,40 31,40 31,42 C31,44 35,44 36,41 C39,45 36,53 33,56 Z" />
-    <path
-        android:fillColor="#B78BFF"
-        android:pathData="M27,36 C25,39 26,45 29,48 C27,44 27,39 30,35 Z" />
-
-    <!-- Right Claw Arm & Pincer -->
-    <path
-        android:fillColor="#8E52E8"
-        android:pathData="M75,56 C84,52 86,42 82,34 C79,29 72,31 73,38 C74,40 77,40 77,42 C77,44 73,44 72,41 C69,45 72,53 75,56 Z" />
-    <path
-        android:fillColor="#B78BFF"
-        android:pathData="M81,36 C83,39 82,45 79,48 C81,44 81,39 78,35 Z" />
-
-    <!-- Main 3D Glossy Shell -->
-    <path android:pathData="M54,37 C70,37 80,47 80,58 C80,69 69,75 54,75 C39,75 28,69 28,58 C28,47 38,37 54,37 Z">
+    <!-- Left Chunky Stylized 2D Claw -->
+    <path android:pathData="M29,60 C21,55 18,45 22,36 C25,30 33,31 35,38 C36,41 33,43 35,45 C37,47 40,44 41,41 C43,48 39,58 32,62 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:centerX="47"
-                android:centerY="46"
-                android:gradientRadius="34"
-                android:type="radial">
-                <item android:color="#D2B4FF" android:offset="0.0" />
-                <item android:color="#9B63F5" android:offset="0.45" />
-                <item android:color="#6431B8" android:offset="1.0" />
+                android:endX="38"
+                android:endY="60"
+                android:startX="22"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#D6BEFF" android:offset="0.0" />
+                <item android:color="#9B63F5" android:offset="0.55" />
+                <item android:color="#6D3AD6" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- Shell Specular Highlight -->
-    <path
-        android:fillColor="#55FFFFFF"
-        android:pathData="M43,43 C48,40 56,40 60,43 C55,44 47,45 43,43 Z" />
+    <!-- Right Chunky Stylized 2D Claw -->
+    <path android:pathData="M79,60 C87,55 90,45 86,36 C83,30 75,31 73,38 C72,41 75,43 73,45 C71,47 68,44 67,41 C65,48 69,58 76,62 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="70"
+                android:endY="60"
+                android:startX="86"
+                android:startY="32"
+                android:type="linear">
+                <item android:color="#D6BEFF" android:offset="0.0" />
+                <item android:color="#9B63F5" android:offset="0.55" />
+                <item android:color="#6D3AD6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- Left Eye -->
-    <path
-        android:fillColor="#160E26"
-        android:pathData="M43,53 m-5.2,0 a5.2,5.5 0 1,0 10.4,0 a5.2,5.5 0 1,0 -10.4,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M41.3,50.8 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
+    <!-- Clean Rounded 2D Dome Shell (No spider legs) -->
+    <path android:pathData="M54,36 C71,36 81,47 81,61 C81,72 71,78 54,78 C37,78 27,72 27,61 C27,47 37,36 54,36 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="78"
+                android:startX="46"
+                android:startY="36"
+                android:type="linear">
+                <item android:color="#E0CCFF" android:offset="0.0" />
+                <item android:color="#A774FF" android:offset="0.48" />
+                <item android:color="#6D3AD6" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
 
-    <!-- Right Eye -->
+    <!-- Soft Top Cel Rim Highlight -->
     <path
-        android:fillColor="#160E26"
-        android:pathData="M65,53 m-5.2,0 a5.2,5.5 0 1,0 10.4,0 a5.2,5.5 0 1,0 -10.4,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M63.3,50.8 m-1.8,0 a1.8,1.8 0 1,0 3.6,0 a1.8,1.8 0 1,0 -3.6,0" />
+        android:fillColor="#48FFFFFF"
+        android:pathData="M39,42 C46,38 62,38 69,42 C63,43 45,43 39,42 Z" />
 
-    <!-- Friendly Smile -->
+    <!-- Crisp Minimal Dark Vertical Oval Eyes -->
     <path
-        android:pathData="M49,61 C51.5,64.5 56.5,64.5 59,61"
-        android:strokeColor="#22103D"
-        android:strokeLineCap="round"
-        android:strokeWidth="2.4" />
+        android:fillColor="#130B22"
+        android:pathData="M43,57 m-4.5,0 a4.5,6.8 0 1,0 9,0 a4.5,6.8 0 1,0 -9,0" />
+    <path
+        android:fillColor="#130B22"
+        android:pathData="M65,57 m-4.5,0 a4.5,6.8 0 1,0 9,0 a4.5,6.8 0 1,0 -9,0" />
 </vector>

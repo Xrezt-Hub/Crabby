@@ -22,11 +22,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -73,8 +71,9 @@ enum class CrabbyMood {
 }
 
 /**
- * Original 3D-shaded purple Crabby mascot drawn with smooth radial lighting,
- * expressive glossy eyes, rounded claws, and subtle idle motion.
+ * Sleek, iconic 2D cel-shaded purple Crabby mascot:
+ * smooth rounded dome silhouette, chunky stylized claws, crisp minimal vertical oval eyes,
+ * and subtle floating/waving animation (no spindly legs).
  */
 @Composable
 fun CrabbyMascot(
@@ -88,7 +87,7 @@ fun CrabbyMascot(
         initialValue = -2.2f,
         targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1700, easing = FastOutSlowInEasing),
+            animation = tween(1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "bob"
@@ -97,7 +96,7 @@ fun CrabbyMascot(
         initialValue = -10f,
         targetValue = 16f,
         animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
+            animation = tween(850, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "wave"
@@ -107,177 +106,124 @@ fun CrabbyMascot(
     val rightClawRotation = when {
         !animate -> 0f
         mood == CrabbyMood.WAVING || mood == CrabbyMood.CELEBRATING -> waveAngle
-        else -> bobOffset * 1.4f
+        else -> bobOffset * 1.3f
     }
-    val leftClawRotation = if (animate && mood == CrabbyMood.CELEBRATING) -waveAngle else -bobOffset * 1.2f
+    val leftClawRotation = if (animate && mood == CrabbyMood.CELEBRATING) -waveAngle else -bobOffset * 1.1f
 
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
         val cx = w * 0.5f
-        val cy = h * 0.56f + dy
+        val cy = h * 0.58f + dy
 
-        // Soft ambient drop shadow
+        val shellBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFFE2CEFF), Color(0xFFA774FF), Color(0xFF6B38D6)),
+            start = Offset(cx - w * 0.15f, cy - h * 0.30f),
+            end = Offset(cx + w * 0.15f, cy + h * 0.28f)
+        )
+        val clawBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFFD8C0FF), Color(0xFF9B63F5), Color(0xFF6935CE)),
+            start = Offset(0f, cy - h * 0.35f),
+            end = Offset(0f, cy + h * 0.12f)
+        )
+
+        // Subtle purple glow shadow underneath
         drawOval(
-            color = Color(0x45000000),
-            topLeft = Offset(cx - w * 0.30f, h * 0.84f),
-            size = Size(w * 0.60f, h * 0.11f)
+            color = Color(0x406B38D6),
+            topLeft = Offset(cx - w * 0.34f, h * 0.83f),
+            size = Size(w * 0.68f, h * 0.12f)
         )
 
-        // Little rounded legs
-        val legColor = Color(0xFF7B44D6)
-        val legStroke = w * 0.065f
-        listOf(-1f, 1f).forEach { dir ->
-            drawLine(
-                color = legColor,
-                start = Offset(cx + dir * w * 0.22f, cy + h * 0.12f),
-                end = Offset(cx + dir * w * 0.34f, cy + h * 0.24f),
-                strokeWidth = legStroke,
-                cap = StrokeCap.Round
-            )
-            drawLine(
-                color = Color(0xFF8C56E8),
-                start = Offset(cx + dir * w * 0.15f, cy + h * 0.16f),
-                end = Offset(cx + dir * w * 0.24f, cy + h * 0.28f),
-                strokeWidth = legStroke * 0.92f,
-                cap = StrokeCap.Round
-            )
+        // Left Chunky Stylized Claw (2D sleek mitten-pincer)
+        rotate(degrees = leftClawRotation, pivot = Offset(cx - w * 0.28f, cy + h * 0.02f)) {
+            val leftClaw = Path().apply {
+                moveTo(cx - w * 0.24f, cy + h * 0.08f)
+                cubicTo(cx - w * 0.44f, cy + h * 0.02f, cx - w * 0.48f, cy - h * 0.18f, cx - w * 0.37f, cy - h * 0.27f)
+                cubicTo(cx - w * 0.30f, cy - h * 0.32f, cx - w * 0.22f, cy - h * 0.24f, cx - w * 0.26f, cy - h * 0.15f)
+                cubicTo(cx - w * 0.22f, cy - h * 0.13f, cx - w * 0.19f, cy - h * 0.20f, cx - w * 0.18f, cy - h * 0.14f)
+                cubicTo(cx - w * 0.16f, cy - h * 0.03f, cx - w * 0.19f, cy + h * 0.06f, cx - w * 0.24f, cy + h * 0.08f)
+                close()
+            }
+            drawPath(path = leftClaw, brush = clawBrush)
         }
 
-        // Left Claw
-        rotate(degrees = leftClawRotation, pivot = Offset(cx - w * 0.26f, cy - h * 0.02f)) {
-            drawLine(
-                color = Color(0xFF8A4EE3),
-                start = Offset(cx - w * 0.24f, cy + h * 0.02f),
-                end = Offset(cx - w * 0.35f, cy - h * 0.14f),
-                strokeWidth = w * 0.08f,
-                cap = StrokeCap.Round
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFD5B9FF), Color(0xFF9B63F5), Color(0xFF6B34C2)),
-                    center = Offset(cx - w * 0.38f, cy - h * 0.23f),
-                    radius = w * 0.14f
-                ),
-                radius = w * 0.11f,
-                center = Offset(cx - w * 0.36f, cy - h * 0.21f)
-            )
-            // Small pincer notch
-            drawCircle(
-                color = Color(0xFF160E26),
-                radius = w * 0.036f,
-                center = Offset(cx - w * 0.33f, cy - h * 0.29f)
-            )
+        // Right Chunky Stylized Claw
+        rotate(degrees = rightClawRotation, pivot = Offset(cx + w * 0.28f, cy + h * 0.02f)) {
+            val rightClaw = Path().apply {
+                moveTo(cx + w * 0.24f, cy + h * 0.08f)
+                cubicTo(cx + w * 0.44f, cy + h * 0.02f, cx + w * 0.48f, cy - h * 0.18f, cx + w * 0.37f, cy - h * 0.27f)
+                cubicTo(cx + w * 0.30f, cy - h * 0.32f, cx + w * 0.22f, cy - h * 0.24f, cx + w * 0.26f, cy - h * 0.15f)
+                cubicTo(cx + w * 0.22f, cy - h * 0.13f, cx + w * 0.19f, cy - h * 0.20f, cx + w * 0.18f, cy - h * 0.14f)
+                cubicTo(cx + w * 0.16f, cy - h * 0.03f, cx + w * 0.19f, cy + h * 0.06f, cx + w * 0.24f, cy + h * 0.08f)
+                close()
+            }
+            drawPath(path = rightClaw, brush = clawBrush)
         }
 
-        // Right Claw
-        rotate(degrees = rightClawRotation, pivot = Offset(cx + w * 0.26f, cy - h * 0.02f)) {
-            drawLine(
-                color = Color(0xFF8A4EE3),
-                start = Offset(cx + w * 0.24f, cy + h * 0.02f),
-                end = Offset(cx + w * 0.35f, cy - h * 0.14f),
-                strokeWidth = w * 0.08f,
-                cap = StrokeCap.Round
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFD5B9FF), Color(0xFF9B63F5), Color(0xFF6B34C2)),
-                    center = Offset(cx + w * 0.34f, cy - h * 0.23f),
-                    radius = w * 0.14f
-                ),
-                radius = w * 0.11f,
-                center = Offset(cx + w * 0.36f, cy - h * 0.21f)
-            )
-            drawCircle(
-                color = Color(0xFF160E26),
-                radius = w * 0.036f,
-                center = Offset(cx + w * 0.33f, cy - h * 0.29f)
-            )
-        }
+        // Main Sleek 2D Rounded Dome Body
+        val bodyW = w * 0.64f
+        val bodyH = h * 0.48f
+        drawRoundRect(
+            brush = shellBrush,
+            topLeft = Offset(cx - bodyW / 2f, cy - bodyH / 2f),
+            size = Size(bodyW, bodyH),
+            cornerRadius = CornerRadius(bodyW * 0.48f, bodyH * 0.52f)
+        )
 
-        // Main 3D Rounded Shell
-        val shellW = w * 0.62f
-        val shellH = h * 0.44f
+        // Crisp 2D Rim Highlight along top edge
         drawOval(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFDDC5FF), Color(0xFFA06AF7), Color(0xFF6330B8)),
-                center = Offset(cx - shellW * 0.16f, cy - shellH * 0.24f),
-                radius = shellW * 0.72f
-            ),
-            topLeft = Offset(cx - shellW / 2f, cy - shellH / 2f),
-            size = Size(shellW, shellH)
+            color = Color(0x45FFFFFF),
+            topLeft = Offset(cx - bodyW * 0.30f, cy - bodyH * 0.42f),
+            size = Size(bodyW * 0.56f, bodyH * 0.14f)
         )
 
-        // Glossy top specular reflection
-        drawOval(
-            color = Color(0x4DFFFFFF),
-            topLeft = Offset(cx - shellW * 0.22f, cy - shellH * 0.38f),
-            size = Size(shellW * 0.34f, shellH * 0.15f)
-        )
-
-        // Soft cheeks
-        drawCircle(
-            color = Color(0x44FF88C2),
-            radius = w * 0.055f,
-            center = Offset(cx - w * 0.18f, cy + h * 0.05f)
-        )
-        drawCircle(
-            color = Color(0x44FF88C2),
-            radius = w * 0.055f,
-            center = Offset(cx + w * 0.18f, cy + h * 0.05f)
-        )
-
-        // Expressive Eyes
-        val eyeRadius = w * 0.068f
-        val leftEye = Offset(cx - w * 0.125f, cy - h * 0.02f)
-        val rightEye = Offset(cx + w * 0.125f, cy - h * 0.02f)
-
-        listOf(leftEye, rightEye).forEach { eye ->
-            drawCircle(color = Color(0xFF150D24), radius = eyeRadius, center = eye)
-            drawCircle(
-                color = Color.White,
-                radius = eyeRadius * 0.36f,
-                center = Offset(eye.x - eyeRadius * 0.28f, eye.y - eyeRadius * 0.30f)
-            )
-            drawCircle(
-                color = Color(0x99FFFFFF),
-                radius = eyeRadius * 0.16f,
-                center = Offset(eye.x + eyeRadius * 0.26f, eye.y + eyeRadius * 0.28f)
-            )
+        // Crisp Minimal Vertical Oval Eyes (iconic 2D look)
+        val eyeW = w * 0.105f
+        val eyeH = when (mood) {
+            CrabbyMood.THINKING -> h * 0.12f
+            CrabbyMood.SAD -> h * 0.11f
+            else -> h * 0.155f
         }
+        val eyeY = cy - eyeH * 0.36f
+        val eyeColor = Color(0xFF130A24)
 
-        // Coding visor accent if in CODING mood
+        drawOval(
+            color = eyeColor,
+            topLeft = Offset(cx - w * 0.155f - eyeW / 2f, eyeY),
+            size = Size(eyeW, eyeH)
+        )
+        drawOval(
+            color = eyeColor,
+            topLeft = Offset(cx + w * 0.155f - eyeW / 2f, eyeY),
+            size = Size(eyeW, eyeH)
+        )
+
+        // Optional sleek cyan visor line in CODING mood
         if (mood == CrabbyMood.CODING) {
             drawRoundRect(
-                color = Color(0x337CE8FF),
-                topLeft = Offset(cx - w * 0.22f, cy - h * 0.09f),
-                size = Size(w * 0.44f, h * 0.14f),
-                cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
-                style = Stroke(width = w * 0.022f)
+                color = Color(0x448BE9FD),
+                topLeft = Offset(cx - w * 0.24f, eyeY - h * 0.02f),
+                size = Size(w * 0.48f, eyeH + h * 0.04f),
+                cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+                style = Stroke(width = w * 0.024f, cap = StrokeCap.Round)
             )
         }
 
-        // Mouth expression
-        val mouthPath = Path()
-        when (mood) {
-            CrabbyMood.SAD -> {
-                mouthPath.moveTo(cx - w * 0.06f, cy + h * 0.11f)
-                mouthPath.quadraticTo(cx, cy + h * 0.05f, cx + w * 0.06f, cy + h * 0.11f)
+        // Little celebratory sparkle above Crabby when WAVING / CELEBRATING
+        if (mood == CrabbyMood.WAVING || mood == CrabbyMood.CELEBRATING) {
+            val sx = cx + w * 0.32f
+            val sy = cy - h * 0.40f
+            val r = w * 0.055f
+            val star = Path().apply {
+                moveTo(sx, sy - r)
+                quadraticTo(sx, sy, sx + r, sy)
+                quadraticTo(sx, sy, sx, sy + r)
+                quadraticTo(sx, sy, sx - r, sy)
+                quadraticTo(sx, sy, sx, sy - r)
+                close()
             }
-            CrabbyMood.THINKING -> {
-                mouthPath.moveTo(cx - w * 0.045f, cy + h * 0.09f)
-                mouthPath.lineTo(cx + w * 0.045f, cy + h * 0.08f)
-            }
-            else -> {
-                mouthPath.moveTo(cx - w * 0.065f, cy + h * 0.075f)
-                mouthPath.quadraticTo(cx, cy + h * 0.145f, cx + w * 0.065f, cy + h * 0.075f)
-            }
+            drawPath(path = star, color = Color(0xFFD6BEFF))
         }
-        drawPath(
-            path = mouthPath,
-            color = Color(0xFF1B0E33),
-            style = Stroke(width = w * 0.032f, cap = StrokeCap.Round)
-        )
     }
 }
 
