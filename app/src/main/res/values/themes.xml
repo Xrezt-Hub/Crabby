@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Crabby" parent="android:Theme.Material.NoActionBar">
+        <item name="android:statusBarColor">#090710</item>
+        <item name="android:navigationBarColor">#090710</item>
+        <item name="android:windowBackground">#090710</item>
+    </style>
+</resources>

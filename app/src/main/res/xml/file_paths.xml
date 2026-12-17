@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="crabby_exports" path="crabby_exports/" />
+    <cache-path name="crabby_cache" path="." />
+</paths>
