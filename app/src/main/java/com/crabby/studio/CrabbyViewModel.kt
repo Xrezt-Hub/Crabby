@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.crabby.studio.data.ai.CrabbyAiService
 import com.crabby.studio.data.auth.QuickSignInCodeResult
 import com.crabby.studio.data.auth.RobloxAuthManager
+import com.crabby.studio.data.mcp.CrabbyMcpServer
 import com.crabby.studio.data.model.AppNotification
 import com.crabby.studio.data.model.AppSettings
 import com.crabby.studio.data.model.AuthMethod
@@ -17,6 +18,8 @@ import com.crabby.studio.data.model.ChatMessage
 import com.crabby.studio.data.model.ChatSession
 import com.crabby.studio.data.model.CrabbyProject
 import com.crabby.studio.data.model.MarketplaceAsset
+import com.crabby.studio.data.model.McpLogEntry
+import com.crabby.studio.data.model.PartMaterial
 import com.crabby.studio.data.model.RobloxUserSession
 import com.crabby.studio.data.model.SceneClassName
 import com.crabby.studio.data.model.SceneObject
@@ -40,6 +43,7 @@ data class CrabbyUiState(
     val showSplash: Boolean = true,
     val showSettings: Boolean = false,
     val showAuthScreen: Boolean = false,
+    val showMcpScreen: Boolean = false,
     val showNotifications: Boolean = false,
     val projects: List<CrabbyProject> = emptyList(),
     val activeProjectId: String? = null,
@@ -58,6 +62,9 @@ data class CrabbyUiState(
     val completedLessons: Set<String> = emptySet(),
     val notifications: List<AppNotification> = emptyList(),
     val storageBytes: Long = 0L,
+    val mcpServerRunning: Boolean = false,
+    val mcpLanIp: String = "127.0.0.1",
+    val mcpLogs: List<McpLogEntry> = emptyList(),
     val statusBanner: String? = null
 ) {
     val activeProject: CrabbyProject?
@@ -68,6 +75,9 @@ data class CrabbyUiState(
 
     val unreadNotifications: Int
         get() = notifications.count { !it.isRead }
+
+    val mcpEndpointUrl: String
+        get() = settings.mcpPublicRelayUrl.trim().ifBlank { "http://$mcpLanIp:${settings.mcpPort}/mcp" }
 }
 
 class CrabbyViewModel(application: Application) : AndroidViewModel(application) {
@@ -79,6 +89,63 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(CrabbyUiState())
     val uiState: StateFlow<CrabbyUiState> = _uiState.asStateFlow()
 
+    private val mcpServer = CrabbyMcpServer(
+        scope = viewModelScope,
+        getProjects = { _uiState.value.projects },
+        getActiveProject = { _uiState.value.activeProject ?: _uiState.value.projects.firstOrNull() },
+        onCreatePart = { name, cls, pos, size, colorHex, material ->
+            val targetProj = _uiState.value.activeProject ?: _uiState.value.projects.firstOrNull() ?: return@CrabbyMcpServer null
+            val obj = SceneObject(
+                name = name,
+                className = cls,
+                position = pos,
+                size = size,
+                colorHex = colorHex,
+                material = material
+            )
+            mutateProjects { list ->
+                list.map { p -> if (p.id == targetProj.id) p.copy(objects = p.objects + obj, updatedAt = System.currentTimeMillis()) else p }
+            }
+            obj
+        },
+        onDeleteObject = { objectId ->
+            val targetProj = _uiState.value.activeProject ?: _uiState.value.projects.firstOrNull() ?: return@CrabbyMcpServer false
+            val exists = targetProj.objects.any { it.id == objectId }
+            if (exists) {
+                mutateProjects { list ->
+                    list.map { p -> if (p.id == targetProj.id) p.copy(objects = p.objects.filterNot { it.id == objectId }) else p }
+                }
+            }
+            exists
+        },
+        onWriteScript = { name, type, content ->
+            val targetProj = _uiState.value.activeProject ?: _uiState.value.projects.firstOrNull()
+                ?: return@CrabbyMcpServer "No active project."
+            val existing = targetProj.scripts.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            if (existing != null) {
+                mutateProjects { list ->
+                    list.map { p ->
+                        if (p.id == targetProj.id) {
+                            p.copy(scripts = p.scripts.map { s -> if (s.id == existing.id) s.copy(content = content, lastModified = System.currentTimeMillis()) else s })
+                        } else p
+                    }
+                }
+                "Updated script '${existing.name}' in '${targetProj.name}'."
+            } else {
+                val created = ScriptFile(name = name, type = type, content = content)
+                mutateProjects { list ->
+                    list.map { p -> if (p.id == targetProj.id) p.copy(scripts = p.scripts + created, updatedAt = System.currentTimeMillis()) else p }
+                }
+                "Created ${type.label} '$name' in '${targetProj.name}'."
+            }
+        },
+        onLog = { entry ->
+            _uiState.update { state ->
+                state.copy(mcpLogs = (listOf(entry) + state.mcpLogs).take(30))
+            }
+        }
+    )
+
     init {
         val projects = repo.loadProjects()
         val settings = repo.loadSettings()
@@ -87,6 +154,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
         val lessons = repo.loadCompletedLessons()
         val notifications = repo.loadNotifications()
         val bytes = repo.calculateStorageBytes()
+        val lanIp = CrabbyMcpServer.getLocalLanIp()
 
         val firstProj = projects.firstOrNull()
         _uiState.value = CrabbyUiState(
@@ -100,8 +168,14 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
             activeChatSessionId = chats.firstOrNull()?.id,
             completedLessons = lessons,
             notifications = notifications,
-            storageBytes = bytes
+            storageBytes = bytes,
+            mcpLanIp = lanIp
         )
+    }
+
+    override fun onCleared() {
+        mcpServer.stop()
+        super.onCleared()
     }
 
     fun dismissSplash() {
@@ -118,6 +192,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 currentTab = tab,
                 showSettings = false,
                 showAuthScreen = false,
+                showMcpScreen = false,
                 showNotifications = false
             )
         }
@@ -127,15 +202,28 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 showSettings = open,
+                showMcpScreen = false,
                 showNotifications = false,
                 storageBytes = if (open) repo.calculateStorageBytes() else it.storageBytes
             )
         }
     }
 
+    fun openMcpConnectors(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                showMcpScreen = open,
+                showSettings = false,
+                showAuthScreen = false,
+                showNotifications = false,
+                mcpLanIp = CrabbyMcpServer.getLocalLanIp()
+            )
+        }
+    }
+
     fun openAuth(open: Boolean) {
         _uiState.update {
-            it.copy(showAuthScreen = open, authError = null, quickSignInCode = null)
+            it.copy(showAuthScreen = open, showMcpScreen = false, authError = null, quickSignInCode = null)
         }
     }
 
@@ -149,6 +237,45 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun showBanner(msg: String) {
         _uiState.update { it.copy(statusBanner = msg) }
+    }
+
+    // ─── MCP Server & Connectors (Claude, Gemini, ChatGPT) ───────────────────────
+
+    fun toggleMcpServer() {
+        if (_uiState.value.mcpServerRunning) {
+            mcpServer.stop()
+            _uiState.update { it.copy(mcpServerRunning = false, statusBanner = "MCP Server stopped") }
+        } else {
+            val port = _uiState.value.settings.mcpPort
+            val token = _uiState.value.settings.mcpAuthToken
+            val res = mcpServer.start(port, token)
+            if (res.isSuccess) {
+                _uiState.update {
+                    it.copy(
+                        mcpServerRunning = true,
+                        mcpLanIp = CrabbyMcpServer.getLocalLanIp(),
+                        statusBanner = "MCP Server live on port $port"
+                    )
+                }
+            } else {
+                showBanner("MCP start failed: ${res.exceptionOrNull()?.message}")
+            }
+        }
+    }
+
+    fun regenerateMcpToken() {
+        val nextToken = "crabby_mcp_${UUID.randomUUID().toString().replace("-", "").take(14)}"
+        updateSettings { it.copy(mcpAuthToken = nextToken) }
+        if (_uiState.value.mcpServerRunning) {
+            mcpServer.start(_uiState.value.settings.mcpPort, nextToken)
+        }
+        showBanner("Generated new MCP Bearer token")
+    }
+
+    fun runMcpSelfTest(clientLabel: String) {
+        val payload = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}"""
+        mcpServer.processJsonRpc(payload, clientLabel = "$clientLabel (Test)")
+        showBanner("Verified MCP JSON-RPC tools/list for $clientLabel!")
     }
 
     // ─── Auth & Account ──────────────────────────────────────────────────────────

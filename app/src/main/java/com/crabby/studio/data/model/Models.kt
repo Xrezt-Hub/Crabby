@@ -206,6 +206,15 @@ data class AppNotification(
     val tag: String = "Studio"
 )
 
+data class McpLogEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val clientLabel: String,
+    val method: String,
+    val summary: String,
+    val success: Boolean,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
 @Serializable
 data class AppSettings(
     val themePreset: String = "AMETHYST_OBSIDIAN",
@@ -223,5 +232,8 @@ data class AppSettings(
     val aiModel: String = "gemini-2.0-flash",
     val robloxOAuthClientId: String = "",
     val analyticsEnabled: Boolean = false,
-    val hasCompletedOnboarding: Boolean = false
+    val hasCompletedOnboarding: Boolean = false,
+    val mcpPort: Int = 3842,
+    val mcpAuthToken: String = "crabby_mcp_${UUID.randomUUID().toString().take(10)}",
+    val mcpPublicRelayUrl: String = ""
 )
