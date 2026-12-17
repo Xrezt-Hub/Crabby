@@ -1,5 +1,14 @@
 package com.crabby.studio.ui.screens
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -44,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +78,19 @@ fun McpConnectorsScreen(
 ) {
     val palette = LocalCrabbyPalette.current
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     var selectedConnector by remember { mutableStateOf("CLAUDE") }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.toggleMcpServer()
+    }
+
+    val powerManager = remember(context) { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    val ignoringBattery = remember(context, state.mcpServerRunning) {
+        powerManager.isIgnoringBatteryOptimizations(context.packageName)
+    }
 
     val endpoint = state.mcpEndpointUrl
     val token = state.settings.mcpAuthToken
@@ -87,11 +110,11 @@ fun McpConnectorsScreen(
             }
             Column {
                 Text("MCP Connectors", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
-                Text("Connect Claude, Gemini & ChatGPT directly to Crabby Studio", color = palette.textSecondary, fontSize = 12.sp)
+                Text("Runs in background via Android Foreground Service", color = palette.textSecondary, fontSize = 12.sp)
             }
         }
 
-        // Live MCP Server Control Card
+        // Live MCP Foreground Service Control Card
         CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -114,13 +137,13 @@ fun McpConnectorsScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (state.mcpServerRunning) "MCP Server Online" else "MCP Server Stopped",
+                                text = if (state.mcpServerRunning) "Background Service Online" else "MCP Server Stopped",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.textPrimary
                             )
                         }
                         Text(
-                            text = "JSON-RPC 2.0 • Streamable HTTP",
+                            text = "JSON-RPC 2.0 • Stays alive in background",
                             color = palette.accentSoft,
                             fontSize = 11.sp
                         )
@@ -130,11 +153,63 @@ fun McpConnectorsScreen(
                 CrabbyPrimaryPill(
                     text = if (state.mcpServerRunning) "Stop" else "Start",
                     icon = if (state.mcpServerRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                    onClick = { viewModel.toggleMcpServer() }
+                    onClick = {
+                        if (!state.mcpServerRunning && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            viewModel.toggleMcpServer()
+                        }
+                    }
                 )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // Battery Optimization Keep-Alive Row
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (ignoringBattery) palette.mintSuccess.copy(alpha = 0.14f) else palette.amberWarn.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, if (ignoringBattery) palette.mintSuccess.copy(alpha = 0.35f) else palette.amberWarn.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (!ignoringBattery) {
+                            runCatching {
+                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:${context.packageName}")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        }
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Rounded.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = if (ignoringBattery) palette.mintSuccess else palette.amberWarn,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (ignoringBattery) "Unrestricted background battery active" else "Allow unrestricted background battery (prevents Doze sleep)",
+                            color = palette.textPrimary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    if (!ignoringBattery) {
+                        Text("Allow →", color = palette.amberWarn, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
 
             // Endpoint + Copy
             Box(
@@ -191,7 +266,7 @@ fun McpConnectorsScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Optional Public Relay / Tunnel URL (for Cloud Claude.ai / ChatGPT / Gemini)
+            // Optional Public Relay / Tunnel URL
             OutlinedTextField(
                 value = state.settings.mcpPublicRelayUrl,
                 onValueChange = { url -> viewModel.updateSettings { it.copy(mcpPublicRelayUrl = url) } },
@@ -338,7 +413,7 @@ fun McpConnectorsScreen(
             }
             Spacer(Modifier.height(8.dp))
             if (state.mcpLogs.isEmpty()) {
-                Text("Start the MCP server or tap 'Test Tools' to see live JSON-RPC traffic here.", color = palette.textMuted, fontSize = 12.sp)
+                Text("Start the background MCP service or tap 'Test Tools' to see live JSON-RPC traffic here.", color = palette.textMuted, fontSize = 12.sp)
             } else {
                 state.mcpLogs.take(8).forEach { log ->
                     Row(
