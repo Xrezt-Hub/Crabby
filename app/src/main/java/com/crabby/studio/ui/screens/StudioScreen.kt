@@ -40,9 +40,9 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.RotateRight
-import androidx.compose.material.icons.rounded.Sliders
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -504,7 +504,7 @@ private fun ActiveStudioWorkspace(
                     ToolChip("Scale", Icons.Rounded.Transform, activeTool == TransformTool.SCALE) { activeTool = TransformTool.SCALE }
                     ToolChip("Add", Icons.Rounded.Add, false) { showAddPartSheet = true }
                     ToolChip("Explorer", Icons.Rounded.AccountTree, false) { showExplorerSheet = true }
-                    ToolChip("Props", Icons.Rounded.Sliders, selectedObj != null) { showPropertiesSheet = true }
+                    ToolChip("Props", Icons.Rounded.Tune, selectedObj != null) { showPropertiesSheet = true }
                 }
             }
 
@@ -541,7 +541,7 @@ private fun ActiveStudioWorkspace(
                 )
                 Spacer(Modifier.height(8.dp))
                 CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Terrain Brush (Tap cells to sculpt)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                    Text("Terrain Brush (Sculpt 3D heightmap)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
                     Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
