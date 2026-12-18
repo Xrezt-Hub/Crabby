@@ -11,25 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowUp
-import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +30,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,10 +56,9 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.round
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 enum class TransformTool(val label: String) {
-    SELECT("Orbit"),
+    SELECT("Select"),
     MOVE("Move"),
     ROTATE("Rotate"),
     SCALE("Scale")
@@ -81,9 +72,9 @@ enum class AxisLock(val label: String) {
 }
 
 enum class ViewportSkyMode(val label: String) {
-    ROBLOX_DAY("Roblox Day"),
+    ROBLOX_DAY("Day"),
     SUNSET("Sunset"),
-    DARK_STUDIO("Dark")
+    DARK_STUDIO("Night")
 }
 
 @Composable
@@ -98,17 +89,16 @@ fun Viewport3DCanvas(
     onUpdateObject: (SceneObject) -> Unit,
     modifier: Modifier = Modifier,
     isPlayMode: Boolean = false,
-    initialSkyMode: ViewportSkyMode = ViewportSkyMode.ROBLOX_DAY
+    skyMode: ViewportSkyMode = ViewportSkyMode.ROBLOX_DAY
 ) {
-    val palette = LocalCrabbyPalette.current
     val renderer = remember { RobloxGLRenderer() }
+    val palette = LocalCrabbyPalette.current
 
-    var skyMode by remember { mutableStateOf(initialSkyMode) }
-    var camYaw by remember { mutableFloatStateOf(0.62f) }
-    var camPitch by remember { mutableFloatStateOf(0.36f) }
+    var camYaw by remember { mutableFloatStateOf(0.68f) }
+    var camPitch by remember { mutableFloatStateOf(0.34f) }
     var camDist by remember { mutableFloatStateOf(24f) }
     var targetX by remember { mutableFloatStateOf(0f) }
-    var targetY by remember { mutableFloatStateOf(1.2f) }
+    var targetY by remember { mutableFloatStateOf(1.0f) }
     var targetZ by remember { mutableFloatStateOf(0f) }
 
     // In-Game Playtest R6 Avatar State
@@ -120,7 +110,6 @@ fun Viewport3DCanvas(
     var playerFacingYaw by remember(isPlayMode) { mutableFloatStateOf(0f) }
     var walkTick by remember { mutableIntStateOf(0) }
 
-    // Smooth gravity & ground landing loop while in Play Mode
     LaunchedEffect(isPlayMode) {
         if (isPlayMode) {
             camDist = 16f
@@ -176,12 +165,12 @@ fun Viewport3DCanvas(
         else if (playerY > floorY && playerVy == 0f) playerVy = -0.1f
     }
 
-    // Push latest Compose state to the OpenGL ES 2.0 renderer thread atomically
     renderer.updateState(
         GLSceneState(
             objects = objects,
             terrain = terrain,
             selectedObjectId = selectedObjectId,
+            activeTool = activeTool,
             skyMode = skyMode,
             camYaw = camYaw,
             camPitch = camPitch,
@@ -202,12 +191,12 @@ fun Viewport3DCanvas(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF8EC5EC))
+            .clip(RoundedCornerShape(6.dp))
+            .background(palette.bgDeep)
             .pointerInput(selectedObj, activeTool, axisLock, snapGrid, isPlayMode) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     if (zoom != 1f) {
-                        camDist = (camDist / zoom).coerceIn(6f, 130f)
+                        camDist = (camDist / zoom).coerceIn(6f, 140f)
                     }
                     if (!isPlayMode && selectedObj != null && activeTool != TransformTool.SELECT && !selectedObj.className.isContainer) {
                         val sens = 0.042f * (camDist / 26f)
@@ -261,8 +250,8 @@ fun Viewport3DCanvas(
                             TransformTool.SELECT -> Unit
                         }
                     } else {
-                        camYaw -= pan.x * 0.008f
-                        camPitch = (camPitch + pan.y * 0.007f).coerceIn(0.06f, 1.44f)
+                        camYaw -= pan.x * 0.0075f
+                        camPitch = (camPitch + pan.y * 0.0065f).coerceIn(0.04f, 1.44f)
                     }
                 }
             }
@@ -275,7 +264,7 @@ fun Viewport3DCanvas(
                 }
             }
     ) {
-        // Hardware-Accelerated OpenGL ES 2.0 Roblox 3D Viewport
+        // Hardware-Accelerated OpenGL ES 2.0 Roblox 3D Engine
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -289,96 +278,61 @@ fun Viewport3DCanvas(
             }
         )
 
-        // Top-left Studio / Playtest Status Pill
-        Surface(
-            color = palette.bgDeep.copy(alpha = 0.74f),
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, if (isPlayMode) Color(0xFF00E676) else palette.borderSubtle),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = when {
-                        isPlayMode -> "IN-GAME PLAYTEST • Drag to orbit"
-                        selectedObj != null -> "${selectedObj.name} (${selectedObj.className.displayName})"
-                        else -> "Workspace • ${objects.size} objects"
-                    },
-                    color = if (isPlayMode) Color(0xFF69F0AE) else Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        // Top-right Roblox Studio ViewCube + Sky & Zoom Controls
-        Column(
+        // Crisp Roblox Studio / Rustudio 3D ViewCube (top-right, zero text clipping!)
+        RobloxViewCube(
+            camYaw = camYaw,
+            camPitch = camPitch,
+            onResetClick = {
+                camYaw = 0.68f; camPitch = 0.34f; camDist = if (isPlayMode) 16f else 24f
+                targetX = 0f; targetY = 1.0f; targetZ = 0f
+            },
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(8.dp),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
+                .padding(8.dp)
+                .size(64.dp)
+        )
+
+        // Subtle Rustudio-style bottom-left viewport micro-HUD
+        if (!isPlayMode) {
+            Surface(
+                color = palette.bgDeep.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(0.5.dp, palette.borderSubtle),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
             ) {
-                Surface(
-                    color = palette.bgDeep.copy(alpha = 0.74f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, palette.borderSubtle),
-                    modifier = Modifier.clickable {
-                        skyMode = when (skyMode) {
-                            ViewportSkyMode.ROBLOX_DAY -> ViewportSkyMode.SUNSET
-                            ViewportSkyMode.SUNSET -> ViewportSkyMode.DARK_STUDIO
-                            ViewportSkyMode.DARK_STUDIO -> ViewportSkyMode.ROBLOX_DAY
-                        }
-                    }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (skyMode == ViewportSkyMode.DARK_STUDIO) Icons.Rounded.DarkMode else Icons.Rounded.WbSunny,
-                            contentDescription = "Sky",
-                            tint = if (skyMode == ViewportSkyMode.DARK_STUDIO) palette.accentSoft else Color(0xFFFFD54F),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(Modifier.width(3.dp))
-                        Text(skyMode.label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Surface(color = palette.bgDeep.copy(alpha = 0.74f), shape = CircleShape) {
-                    IconButton(onClick = { camDist = (camDist - 5f).coerceIn(6f, 130f) }, modifier = Modifier.size(26.dp)) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Zoom in", tint = Color.White, modifier = Modifier.size(14.dp))
-                    }
-                }
-                Surface(color = palette.bgDeep.copy(alpha = 0.74f), shape = CircleShape) {
-                    IconButton(onClick = { camDist = (camDist + 5f).coerceIn(6f, 130f) }, modifier = Modifier.size(26.dp)) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Zoom out", tint = Color.White, modifier = Modifier.size(14.dp))
-                    }
-                }
+                Text(
+                    text = if (selectedObj != null) {
+                        "${selectedObj.name} (${selectedObj.className.displayName}) • ${activeTool.label}"
+                    } else {
+                        "Viewport • ${objects.size} objs • Pinch to zoom"
+                    },
+                    color = palette.textPrimary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                )
+            }
+        } else {
+            // In-Game Playtest Banner + Mobile Controls
+            Surface(
+                color = palette.bgDeep.copy(alpha = 0.82f),
+                shape = RoundedCornerShape(4.dp),
+                border = BorderStroke(1.dp, Color(0xFF2ECC71)),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(8.dp)
+            ) {
+                Text(
+                    "PLAYING • Drag to look",
+                    color = Color(0xFF2ECC71),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
             }
 
-            // Authentic Roblox Studio 3D ViewCube (tap to reset camera angle)
-            RobloxViewCube(
-                camYaw = camYaw,
-                camPitch = camPitch,
-                onResetClick = {
-                    camYaw = 0.62f; camPitch = 0.36f; camDist = if (isPlayMode) 16f else 24f
-                    targetX = 0f; targetY = 1.2f; targetZ = 0f
-                },
-                modifier = Modifier.size(62.dp)
-            )
-        }
-
-        // In-Game Roblox Mobile Controls (D-Pad + Jump) during Play Mode
-        if (isPlayMode) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -396,18 +350,18 @@ fun Viewport3DCanvas(
 
             Surface(
                 shape = CircleShape,
-                color = Color(0xFF00E676).copy(alpha = 0.88f),
-                border = BorderStroke(2.dp, Color.White),
+                color = Color(0xDD2ECC71),
+                border = BorderStroke(1.5.dp, Color.White),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(14.dp)
-                    .size(54.dp)
+                    .size(50.dp)
                     .clickable {
                         if (playerVy == 0f) playerVy = 2.3f
                     }
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.KeyboardDoubleArrowUp, contentDescription = "Jump", tint = Color(0xFF0A1410), modifier = Modifier.size(26.dp))
+                    Icon(Icons.Rounded.KeyboardDoubleArrowUp, contentDescription = "Jump", tint = Color(0xFF0E1612), modifier = Modifier.size(24.dp))
                 }
             }
         }
@@ -415,8 +369,8 @@ fun Viewport3DCanvas(
 }
 
 /**
- * Interactive Roblox Studio-style 3D ViewCube with Front/Back/Left/Right/Top/Bottom faces
- * and X/Y/Z axis triad that rotates live with the viewport camera.
+ * Clean Rustudio / Roblox Studio 3D ViewCube with face-normal culling so labels
+ * only render on clearly facing polygons (zero text clipping or overflow).
  */
 @Composable
 private fun RobloxViewCube(
@@ -425,20 +379,19 @@ private fun RobloxViewCube(
     onResetClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val textPaint = remember {
+    val labelPaint = remember {
         android.graphics.Paint().apply {
-            color = android.graphics.Color.rgb(52, 58, 68)
+            color = android.graphics.Color.rgb(38, 42, 50)
             textAlign = android.graphics.Paint.Align.CENTER
             isAntiAlias = true
             isFakeBoldText = true
-            textSize = 18f
         }
     }
 
     Canvas(modifier = modifier.clickable(onClick = onResetClick)) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val scale = size.minDimension * 0.27f
+        val scale = size.minDimension * 0.25f
 
         val cosY = cos(-camYaw)
         val sinY = sin(-camYaw)
@@ -456,48 +409,51 @@ private fun RobloxViewCube(
         fun proj(p: Triple<Float, Float, Float>): Offset =
             Offset(cx + p.first * scale, cy - p.second * scale)
 
-        // Draw RGB Axis Triad anchored at (-1, -1, -1)
-        val o = proj(rot(-1.15f, -1.15f, -1.15f))
-        val ax = proj(rot(0.4f, -1.15f, -1.15f))
-        val ay = proj(rot(-1.15f, 0.4f, -1.15f))
-        val az = proj(rot(-1.15f, -1.15f, 0.4f))
-        drawLine(Color(0xFFFF4D4D), o, ax, strokeWidth = 2.5f)
-        drawLine(Color(0xFF4CAF50), o, ay, strokeWidth = 2.5f)
-        drawLine(Color(0xFF448AFF), o, az, strokeWidth = 2.5f)
+        // Draw crisp RGB Axis Triad behind the cube
+        val o = proj(rot(-1.18f, -1.18f, -1.18f))
+        val ax = proj(rot(0.55f, -1.18f, -1.18f))
+        val ay = proj(rot(-1.18f, 0.55f, -1.18f))
+        val az = proj(rot(-1.18f, -1.18f, 0.55f))
+        drawLine(Color(0xFFF06056), o, ax, strokeWidth = 2.6f)
+        drawLine(Color(0xFF2ECC71), o, ay, strokeWidth = 2.6f)
+        drawLine(Color(0xFF3388FF), o, az, strokeWidth = 2.6f)
 
         val verts = listOf(
             rot(-1f, -1f, -1f), rot(1f, -1f, -1f), rot(1f, -1f, 1f), rot(-1f, -1f, 1f),
             rot(-1f, 1f, -1f), rot(1f, 1f, -1f), rot(1f, 1f, 1f), rot(-1f, 1f, 1f)
         )
-        data class CubeFace(val idx: List<Int>, val label: String, val shade: Float)
+        data class CubeFace(val idx: List<Int>, val normal: Triple<Float, Float, Float>, val label: String, val shade: Float)
         val faces = listOf(
-            CubeFace(listOf(4, 5, 6, 7), "Top", 0.96f),
-            CubeFace(listOf(0, 3, 2, 1), "Bot", 0.72f),
-            CubeFace(listOf(3, 7, 6, 2), "Front", 0.88f),
-            CubeFace(listOf(0, 1, 5, 4), "Back", 0.80f),
-            CubeFace(listOf(0, 4, 7, 3), "Left", 0.84f),
-            CubeFace(listOf(1, 2, 6, 5), "Right", 0.86f)
+            CubeFace(listOf(4, 5, 6, 7), rot(0f, 1f, 0f), "Top", 0.96f),
+            CubeFace(listOf(0, 3, 2, 1), rot(0f, -1f, 0f), "Bot", 0.72f),
+            CubeFace(listOf(3, 7, 6, 2), rot(0f, 0f, 1f), "Front", 0.89f),
+            CubeFace(listOf(0, 1, 5, 4), rot(0f, 0f, -1f), "Back", 0.80f),
+            CubeFace(listOf(0, 4, 7, 3), rot(-1f, 0f, 0f), "Left", 0.84f),
+            CubeFace(listOf(1, 2, 6, 5), rot(1f, 0f, 0f), "Right", 0.86f)
         )
 
-        faces.map { f ->
-            val zAvg = f.idx.map { verts[it].third }.average().toFloat()
-            f to zAvg
-        }.sortedBy { it.second }.forEach { (face, zAvg) ->
-            if (zAvg > -0.15f) {
+        faces.filter { it.normal.third > 0.05f }
+            .sortedBy { it.normal.third }
+            .forEach { face ->
                 val pts = face.idx.map { proj(verts[it]) }
                 val path = Path().apply {
                     moveTo(pts[0].x, pts[0].y)
                     for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
                     close()
                 }
-                val c = (232 * face.shade).toInt().coerceIn(0, 255)
-                drawPath(path, Color(c, c + 4, (c + 8).coerceAtMost(255), 235))
-                drawPath(path, Color(0xFF7B8794), style = Stroke(width = 1.6f))
-                val fx = pts.map { it.x }.average().toFloat()
-                val fy = pts.map { it.y }.average().toFloat() + 6f
-                drawContext.canvas.nativeCanvas.drawText(face.label, fx, fy, textPaint)
+                val base = (224 * face.shade).toInt().coerceIn(0, 255)
+                drawPath(path, Color(base, base + 4, (base + 10).coerceAtMost(255), 242))
+                drawPath(path, Color(0xFF5A6270), style = Stroke(width = 1.4f))
+
+                // Only draw label if face is clearly facing the camera (prevents crooked overflow!)
+                if (face.normal.third > 0.42f) {
+                    val fx = pts.map { it.x }.average().toFloat()
+                    val fy = pts.map { it.y }.average().toFloat()
+                    val fontSize = (size.minDimension * 0.145f * face.normal.third.coerceIn(0.65f, 1f))
+                    labelPaint.textSize = fontSize
+                    drawContext.canvas.nativeCanvas.drawText(face.label, fx, fy + fontSize * 0.34f, labelPaint)
+                }
             }
-        }
     }
 }
 
@@ -507,16 +463,17 @@ private fun PlayControlBtn(
     label: String,
     onClick: () -> Unit
 ) {
+    val palette = LocalCrabbyPalette.current
     Surface(
         shape = CircleShape,
-        color = Color(0xAA120D22),
-        border = BorderStroke(1.dp, Color(0x66FFFFFF)),
+        color = palette.bgDeep.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, palette.borderSubtle),
         modifier = Modifier
-            .size(38.dp)
+            .size(36.dp)
             .clickable(onClick = onClick)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(19.dp))
         }
     }
 }

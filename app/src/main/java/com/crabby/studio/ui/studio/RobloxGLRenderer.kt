@@ -26,12 +26,13 @@ data class GLSceneState(
     val objects: List<SceneObject> = emptyList(),
     val terrain: List<TerrainCell> = emptyList(),
     val selectedObjectId: String? = null,
+    val activeTool: TransformTool = TransformTool.SELECT,
     val skyMode: ViewportSkyMode = ViewportSkyMode.ROBLOX_DAY,
-    val camYaw: Float = 0.62f,
-    val camPitch: Float = 0.40f,
-    val camDist: Float = 26f,
+    val camYaw: Float = 0.68f,
+    val camPitch: Float = 0.34f,
+    val camDist: Float = 24f,
     val targetX: Float = 0f,
-    val targetY: Float = 1.2f,
+    val targetY: Float = 1.0f,
     val targetZ: Float = 0f,
     val isPlayMode: Boolean = false,
     val playerX: Float = 0f,
@@ -47,14 +48,19 @@ private data class MeshBuffers(
 )
 
 /**
- * Hardware-accelerated OpenGL ES 2.0 Roblox 3D Engine.
- * Features perspective-correct Baseplate stud grid, SpawnLocation 8-point starburst decal,
- * atmospheric horizon fog, procedural Roblox PBR materials, smooth cylinders/spheres/wedges,
- * real Z-buffer depth testing, wireframe selection outlines, and 3D raycast picking.
+ * Rustudio-inspired Hardware-Accelerated OpenGL ES 2.0 Roblox 3D Engine.
+ * Ports key visual techniques from Rustudio (shader.wgsl / clouds.wgsl / postfx.wgsl):
+ * - True 3D ray-reconstructed sky dome with undistorted angular sun disc + double-Gaussian halo
+ * - Procedural Roblox wispy sky clouds + Rustudio atmos_t horizon haze + night starfield
+ * - Linear-space PBR lighting with hemisphere irradiance, GGX-style specular, Fresnel rim & ground AO
+ * - Exact Roblox Studio Rational Tonemapper: y*(0.3*y+0.4)/(y*(0.3*y+0.38)+0.12)
+ * - Distance-filtered anti-aliased Roblox Baseplate stud grid & SpawnLocation 8-point starburst decal
+ * - 3D RGB Transform Gizmos (Move/Scale/Rotate) & Rustudio #1999FF selection outline
  */
 class RobloxGLRenderer : GLSurfaceView.Renderer {
 
     private val stateRef = AtomicReference(GLSceneState())
+    private val startTimeMs = System.currentTimeMillis()
 
     @Volatile private var viewportWidth: Int = 1
     @Volatile private var viewportHeight: Int = 1
@@ -63,6 +69,9 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
     private val viewMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
     private val invVpMatrix = FloatArray(16)
+    private val skyViewMatrix = FloatArray(16)
+    private val skyVpMatrix = FloatArray(16)
+    private val invSkyVpMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
@@ -73,13 +82,13 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
 
     // Sky uniforms/attribs
     private var skyPosAttr = 0
+    private var skyInvVpLoc = 0
     private var skyTopColorLoc = 0
     private var skyMidColorLoc = 0
     private var skyHorizonColorLoc = 0
     private var skySunDirLoc = 0
-    private var skyShowSunLoc = 0
-    private var skyCamYawLoc = 0
-    private var skyCamPitchLoc = 0
+    private var skyModeLoc = 0
+    private var skyTimeLoc = 0
 
     // Scene uniforms/attribs
     private var scenePosAttr = 0
@@ -94,7 +103,10 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
     private var uCamPosLoc = 0
     private var uSunDirLoc = 0
     private var uFogColorLoc = 0
+    private var uSkyTopLoc = 0
     private var uAmbientLoc = 0
+    private var uSunColorLoc = 0
+    private var uSpawnPosLoc = 0
 
     // Line uniforms/attribs
     private var linePosAttr = 0
@@ -109,13 +121,16 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
     private lateinit var sphereMesh: MeshBuffers
     private lateinit var wireBoxBuffer: FloatBuffer
     private var wireBoxVertexCount = 0
+    private lateinit var gizmoXBuffer: FloatBuffer
+    private lateinit var gizmoYBuffer: FloatBuffer
+    private lateinit var gizmoZBuffer: FloatBuffer
 
     fun updateState(newState: GLSceneState) {
         stateRef.set(newState)
     }
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-        GLES20.glClearColor(0.65f, 0.82f, 0.92f, 1f)
+        GLES20.glClearColor(0.72f, 0.85f, 0.92f, 1f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
         GLES20.glEnable(GLES20.GL_BLEND)
@@ -130,11 +145,12 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
         viewportHeight = max(1, height)
         GLES20.glViewport(0, 0, viewportWidth, viewportHeight)
         val aspect = viewportWidth.toFloat() / viewportHeight.toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 52f, aspect, 0.25f, 480f)
+        Matrix.perspectiveM(projMatrix, 0, 50f, aspect, 0.25f, 520f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
         val state = stateRef.get()
+        val elapsedSec = ((System.currentTimeMillis() - startTimeMs) % 600_000L) / 1000f
 
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
 
@@ -150,28 +166,65 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
         Matrix.invertM(invVpMatrix, 0, vpMatrix, 0)
 
-        // 1. Draw Roblox Atmospheric Sky Dome
-        drawSkyDome(state)
+        // Pure rotation-only view matrix for sky dome ray reconstruction (prevents sky wobble!)
+        Matrix.setLookAtM(
+            skyViewMatrix, 0,
+            0f, 0f, 0f,
+            focusX - camX, focusY - camY, focusZ - camZ,
+            0f, 1f, 0f
+        )
+        Matrix.multiplyMM(skyVpMatrix, 0, projMatrix, 0, skyViewMatrix, 0)
+        Matrix.invertM(invSkyVpMatrix, 0, skyVpMatrix, 0)
 
-        // 2. Draw 3D Scene (Opaque first, then transparent sorted back-to-front)
+        // Sun direction per lighting preset
+        val sunDir = when (state.skyMode) {
+            ViewportSkyMode.ROBLOX_DAY -> floatArrayOf(0.45f, 0.72f, -0.52f)
+            ViewportSkyMode.SUNSET -> floatArrayOf(0.75f, 0.22f, -0.62f)
+            ViewportSkyMode.DARK_STUDIO -> floatArrayOf(-0.40f, 0.65f, -0.64f)
+        }
+        val sunLen = sqrt(sunDir[0] * sunDir[0] + sunDir[1] * sunDir[1] + sunDir[2] * sunDir[2])
+        sunDir[0] /= sunLen; sunDir[1] /= sunLen; sunDir[2] /= sunLen
+
+        // 1. Draw Rustudio-grade Atmospheric Sky Dome + Procedural Clouds + True Angular Sun
+        drawSkyDome(state, sunDir, elapsedSec)
+
+        // 2. Draw 3D Scene (Opaque pass, then depth-sorted transparent pass)
         GLES20.glUseProgram(sceneProgram)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(true)
 
-        val fogRgb = when (state.skyMode) {
-            ViewportSkyMode.ROBLOX_DAY -> floatArrayOf(0.76f, 0.87f, 0.91f)
-            ViewportSkyMode.SUNSET -> floatArrayOf(0.86f, 0.56f, 0.47f)
-            ViewportSkyMode.DARK_STUDIO -> floatArrayOf(0.08f, 0.06f, 0.14f)
+        val (fogRgb, skyTopRgb, sunCol, ambientStrength) = when (state.skyMode) {
+            ViewportSkyMode.ROBLOX_DAY -> Quad4(
+                floatArrayOf(0.74f, 0.85f, 0.90f),
+                floatArrayOf(0.24f, 0.54f, 0.88f),
+                floatArrayOf(1.18f, 1.14f, 1.04f),
+                0.48f
+            )
+            ViewportSkyMode.SUNSET -> Quad4(
+                floatArrayOf(0.88f, 0.56f, 0.44f),
+                floatArrayOf(0.14f, 0.16f, 0.38f),
+                floatArrayOf(1.30f, 0.76f, 0.46f),
+                0.38f
+            )
+            ViewportSkyMode.DARK_STUDIO -> Quad4(
+                floatArrayOf(0.08f, 0.10f, 0.15f),
+                floatArrayOf(0.03f, 0.05f, 0.11f),
+                floatArrayOf(0.55f, 0.68f, 0.92f),
+                0.30f
+            )
         }
-        val ambientStrength = when (state.skyMode) {
-            ViewportSkyMode.ROBLOX_DAY -> 0.56f
-            ViewportSkyMode.SUNSET -> 0.48f
-            ViewportSkyMode.DARK_STUDIO -> 0.42f
-        }
+
+        val spawnObj = state.objects.firstOrNull { it.className == SceneClassName.SpawnLocation }
+        val spawnPos = if (spawnObj != null) floatArrayOf(spawnObj.position.x, spawnObj.position.z, spawnObj.size.x * 0.5f)
+        else floatArrayOf(9999f, 9999f, 0f)
+
         GLES20.glUniform3f(uCamPosLoc, camX, camY, camZ)
-        GLES20.glUniform3f(uSunDirLoc, 0.42f, 0.84f, 0.34f)
+        GLES20.glUniform3f(uSunDirLoc, sunDir[0], sunDir[1], sunDir[2])
         GLES20.glUniform3f(uFogColorLoc, fogRgb[0], fogRgb[1], fogRgb[2])
+        GLES20.glUniform3f(uSkyTopLoc, skyTopRgb[0], skyTopRgb[1], skyTopRgb[2])
+        GLES20.glUniform3f(uSunColorLoc, sunCol[0], sunCol[1], sunCol[2])
         GLES20.glUniform1f(uAmbientLoc, ambientStrength)
+        GLES20.glUniform3f(uSpawnPosLoc, spawnPos[0], spawnPos[1], spawnPos[2])
 
         // Render Terrain Heightmap Cells
         state.terrain.filter { it.height > 0.05f }.forEach { cell ->
@@ -188,7 +241,7 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
                     "Rock", "Basalt" -> PartMaterial.Basalt
                     else -> PartMaterial.SmoothPlastic
                 },
-                transparency = if (cell.material.label == "Water") 0.32f else 0f
+                transparency = if (cell.material.label == "Water") 0.30f else 0f
             )
             if (tObj.transparency <= 0.02f) {
                 drawSceneObject(tObj, overridePartType = 0)
@@ -206,18 +259,14 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             dx * dx + dy * dy + dz * dz
         }
 
-        // Opaque pass
         opaqueObjs.forEach { obj ->
-            val pType = detectPartType(obj)
-            drawSceneObject(obj, overridePartType = pType)
+            drawSceneObject(obj, overridePartType = detectPartType(obj))
         }
 
-        // Classic R6 Roblox Avatar in Play Mode
         if (state.isPlayMode) {
             drawR6Avatar(state)
         }
 
-        // Transparent pass
         if (transparentObjs.isNotEmpty()) {
             GLES20.glDepthMask(false)
             transparentObjs.forEach { obj ->
@@ -226,21 +275,31 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             GLES20.glDepthMask(true)
         }
 
-        // 3. Selection Bounding Box Wireframe (Roblox Studio crisp cyan outline)
+        // 3. Rustudio Selection Wireframe (#1999FF) & 3D Axis Transform Gizmos
         if (!state.isPlayMode && state.selectedObjectId != null) {
             val sel = visibleObjs.firstOrNull { it.id == state.selectedObjectId }
             if (sel != null) {
                 drawSelectionBox(sel)
+                if (state.activeTool != TransformTool.SELECT) {
+                    drawTransformGizmo(sel)
+                }
             }
         }
     }
+
+    private data class Quad4(
+        val fog: FloatArray,
+        val skyTop: FloatArray,
+        val sunCol: FloatArray,
+        val ambient: Float
+    )
 
     private fun detectPartType(obj: SceneObject): Int {
         if (obj.className == SceneClassName.SpawnLocation) return 2
         val isLargeGround = (obj.size.x >= 40f && obj.size.z >= 40f && obj.size.y <= 4f)
         val isBaseplateName = obj.name.contains("Baseplate", ignoreCase = true)
         if (isBaseplateName || (isLargeGround && (obj.material == PartMaterial.SmoothPlastic || obj.material == PartMaterial.Plastic))) {
-            return 1 // Authentic Roblox Baseplate stud grid
+            return 1
         }
         return 0
     }
@@ -271,34 +330,35 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
         parts.forEach { (part, pType) -> drawSceneObject(part, overridePartType = pType) }
     }
 
-    private fun drawSkyDome(state: GLSceneState) {
+    private fun drawSkyDome(state: GLSceneState, sunDir: FloatArray, elapsedSec: Float) {
         GLES20.glUseProgram(skyProgram)
         GLES20.glDisable(GLES20.GL_DEPTH_TEST)
         GLES20.glDepthMask(false)
 
+        GLES20.glUniformMatrix4fv(skyInvVpLoc, 1, false, invSkyVpMatrix, 0)
+        GLES20.glUniform3f(skySunDirLoc, sunDir[0], sunDir[1], sunDir[2])
+        GLES20.glUniform1f(skyTimeLoc, elapsedSec)
+
         when (state.skyMode) {
             ViewportSkyMode.ROBLOX_DAY -> {
-                GLES20.glUniform3f(skyTopColorLoc, 0.36f, 0.65f, 0.92f)
-                GLES20.glUniform3f(skyMidColorLoc, 0.64f, 0.84f, 0.96f)
-                GLES20.glUniform3f(skyHorizonColorLoc, 0.78f, 0.88f, 0.92f)
-                GLES20.glUniform1f(skyShowSunLoc, 1.0f)
+                GLES20.glUniform3f(skyTopColorLoc, 0.24f, 0.55f, 0.89f)
+                GLES20.glUniform3f(skyMidColorLoc, 0.56f, 0.78f, 0.94f)
+                GLES20.glUniform3f(skyHorizonColorLoc, 0.74f, 0.85f, 0.90f)
+                GLES20.glUniform1i(skyModeLoc, 0)
             }
             ViewportSkyMode.SUNSET -> {
-                GLES20.glUniform3f(skyTopColorLoc, 0.16f, 0.14f, 0.36f)
-                GLES20.glUniform3f(skyMidColorLoc, 0.62f, 0.32f, 0.50f)
-                GLES20.glUniform3f(skyHorizonColorLoc, 0.95f, 0.62f, 0.44f)
-                GLES20.glUniform1f(skyShowSunLoc, 1.0f)
+                GLES20.glUniform3f(skyTopColorLoc, 0.14f, 0.16f, 0.38f)
+                GLES20.glUniform3f(skyMidColorLoc, 0.62f, 0.34f, 0.48f)
+                GLES20.glUniform3f(skyHorizonColorLoc, 0.88f, 0.56f, 0.44f)
+                GLES20.glUniform1i(skyModeLoc, 1)
             }
             ViewportSkyMode.DARK_STUDIO -> {
-                GLES20.glUniform3f(skyTopColorLoc, 0.05f, 0.04f, 0.10f)
-                GLES20.glUniform3f(skyMidColorLoc, 0.10f, 0.07f, 0.18f)
-                GLES20.glUniform3f(skyHorizonColorLoc, 0.07f, 0.05f, 0.13f)
-                GLES20.glUniform1f(skyShowSunLoc, 0.0f)
+                GLES20.glUniform3f(skyTopColorLoc, 0.03f, 0.05f, 0.11f)
+                GLES20.glUniform3f(skyMidColorLoc, 0.06f, 0.08f, 0.15f)
+                GLES20.glUniform3f(skyHorizonColorLoc, 0.08f, 0.10f, 0.15f)
+                GLES20.glUniform1i(skyModeLoc, 2)
             }
         }
-        GLES20.glUniform3f(skySunDirLoc, 0.42f, 0.78f, 0.34f)
-        GLES20.glUniform1f(skyCamYawLoc, state.camYaw)
-        GLES20.glUniform1f(skyCamPitchLoc, state.camPitch)
 
         skyQuad.position(0)
         GLES20.glEnableVertexAttribArray(skyPosAttr)
@@ -363,24 +423,64 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
 
     private fun drawSelectionBox(obj: SceneObject) {
         GLES20.glUseProgram(lineProgram)
-        GLES20.glLineWidth(4.0f)
+        GLES20.glLineWidth(3.5f)
 
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, obj.position.x, obj.position.y, obj.position.z)
         if (obj.rotation.y != 0f) Matrix.rotateM(modelMatrix, 0, obj.rotation.y, 0f, 1f, 0f)
         if (obj.rotation.x != 0f) Matrix.rotateM(modelMatrix, 0, obj.rotation.x, 1f, 0f, 0f)
         if (obj.rotation.z != 0f) Matrix.rotateM(modelMatrix, 0, obj.rotation.z, 0f, 0f, 1f)
-        Matrix.scaleM(modelMatrix, 0, obj.size.x + 0.14f, obj.size.y + 0.14f, obj.size.z + 0.14f)
+        Matrix.scaleM(modelMatrix, 0, obj.size.x + 0.12f, obj.size.y + 0.12f, obj.size.z + 0.12f)
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
 
         GLES20.glUniformMatrix4fv(lineMvpLoc, 1, false, mvpMatrix, 0)
-        GLES20.glUniform4f(lineColorLoc, 0.08f, 0.78f, 1.0f, 1.0f)
+        // Rustudio theme.rs SELECT: rgb(25, 153, 255)
+        GLES20.glUniform4f(lineColorLoc, 0.098f, 0.60f, 1.0f, 1.0f)
 
         wireBoxBuffer.position(0)
         GLES20.glEnableVertexAttribArray(linePosAttr)
         GLES20.glVertexAttribPointer(linePosAttr, 3, GLES20.GL_FLOAT, false, 0, wireBoxBuffer)
         GLES20.glDrawArrays(GLES20.GL_LINES, 0, wireBoxVertexCount)
         GLES20.glDisableVertexAttribArray(linePosAttr)
+    }
+
+    /**
+     * Rustudio-style 3D RGB Axis Transform Gizmos rendered cleanly over selected parts.
+     */
+    private fun drawTransformGizmo(obj: SceneObject) {
+        GLES20.glUseProgram(lineProgram)
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST)
+        GLES20.glLineWidth(5.5f)
+
+        val gizmoScale = max(4.2f, max(obj.size.x, max(obj.size.y, obj.size.z)) * 0.65f).coerceAtMost(14f)
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, obj.position.x, obj.position.y, obj.position.z)
+        Matrix.scaleM(modelMatrix, 0, gizmoScale, gizmoScale, gizmoScale)
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, modelMatrix, 0)
+        GLES20.glUniformMatrix4fv(lineMvpLoc, 1, false, mvpMatrix, 0)
+
+        GLES20.glEnableVertexAttribArray(linePosAttr)
+
+        // X Axis (Red)
+        GLES20.glUniform4f(lineColorLoc, 0.96f, 0.28f, 0.28f, 1.0f)
+        gizmoXBuffer.position(0)
+        GLES20.glVertexAttribPointer(linePosAttr, 3, GLES20.GL_FLOAT, false, 0, gizmoXBuffer)
+        GLES20.glDrawArrays(GLES20.GL_LINES, 0, 6)
+
+        // Y Axis (Green)
+        GLES20.glUniform4f(lineColorLoc, 0.24f, 0.85f, 0.42f, 1.0f)
+        gizmoYBuffer.position(0)
+        GLES20.glVertexAttribPointer(linePosAttr, 3, GLES20.GL_FLOAT, false, 0, gizmoYBuffer)
+        GLES20.glDrawArrays(GLES20.GL_LINES, 0, 6)
+
+        // Z Axis (Blue)
+        GLES20.glUniform4f(lineColorLoc, 0.22f, 0.56f, 1.0f, 1.0f)
+        gizmoZBuffer.position(0)
+        GLES20.glVertexAttribPointer(linePosAttr, 3, GLES20.GL_FLOAT, false, 0, gizmoZBuffer)
+        GLES20.glDrawArrays(GLES20.GL_LINES, 0, 6)
+
+        GLES20.glDisableVertexAttribArray(linePosAttr)
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
 
     /**
@@ -484,52 +584,111 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             }
         """.trimIndent()
 
+        // Rustudio-faithful 3D ray-reconstructed sky dome with undistorted angular sun,
+        // atmospheric horizon haze (atmos_t), procedural wispy clouds & night starfield.
         val skyFs = """
-            precision mediump float;
+            precision highp float;
             varying vec2 vNdc;
+            uniform mat4 uInvVp;
             uniform vec3 uTopColor;
             uniform vec3 uMidColor;
             uniform vec3 uHorizonColor;
             uniform vec3 uSunDir;
-            uniform float uShowSun;
-            uniform float uCamYaw;
-            uniform float uCamPitch;
+            uniform int uSkyMode;
+            uniform float uTime;
+
+            float hash21(vec2 p) {
+                p = fract(p * vec2(127.1, 311.7));
+                p += dot(p, p + 34.53);
+                return fract(p.x * p.y);
+            }
+
+            float vnoise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), u.x),
+                    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), u.x),
+                    u.y
+                );
+            }
+
+            float fbm(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                for (int i = 0; i < 4; i++) {
+                    v += a * vnoise(p);
+                    p = p * 2.05 + vec2(17.1, 31.7);
+                    a *= 0.5;
+                }
+                return v;
+            }
 
             void main() {
-                float h = clamp(vNdc.y * 0.5 + 0.5, 0.0, 1.0);
-                // Horizon sits slightly lower when camera pitches down
-                float horizonOffset = clamp(0.42 + uCamPitch * 0.25, 0.25, 0.72);
-                vec3 col;
-                if (h < horizonOffset) {
-                    float t = clamp(h / horizonOffset, 0.0, 1.0);
-                    col = mix(uHorizonColor * 0.94, uHorizonColor, t);
-                } else {
-                    float t = clamp((h - horizonOffset) / (1.0 - horizonOffset), 0.0, 1.0);
-                    vec3 lowSky = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.38, t));
-                    col = mix(lowSky, uTopColor, smoothstep(0.32, 1.0, t));
+                vec4 farP = uInvVp * vec4(vNdc, 1.0, 1.0);
+                vec3 dir = normalize(farP.xyz / farP.w);
+                float y = dir.y;
+
+                // Rustudio atmos_t horizon haze curve
+                float elev = max(y, 0.0001);
+                float hazeVis = clamp(exp2(-0.24 / (0.045 + pow(elev, 0.72))), 0.0, 1.0);
+
+                vec3 skyGrad = mix(uMidColor, uTopColor, smoothstep(0.06, 0.72, elev));
+                vec3 col = mix(uHorizonColor, skyGrad, hazeVis);
+                if (y < 0.0) {
+                    col = mix(uHorizonColor, uHorizonColor * 0.88, clamp(-y * 2.5, 0.0, 1.0));
                 }
 
-                // Soft atmospheric sun glow
-                if (uShowSun > 0.5) {
-                    vec2 sunScreen = vec2(0.55 - sin(uCamYaw) * 0.35, 0.62 - uCamPitch * 0.3);
-                    float d = length(vNdc - sunScreen);
-                    float halo = exp(-d * 4.5) * 0.32;
-                    float disc = smoothstep(0.085, 0.055, d) * 0.85;
-                    col += vec3(1.0, 0.97, 0.88) * (halo + disc);
+                // Soft Roblox-style high-altitude wispy clouds (Day & Sunset)
+                if (y > 0.025 && uSkyMode < 2) {
+                    vec2 cloudUv = dir.xz / (y + 0.14) * 1.15 + vec2(uTime * 0.008, uTime * 0.003);
+                    float c1 = fbm(cloudUv);
+                    float c2 = fbm(cloudUv * 2.1 - vec2(uTime * 0.005, 0.0));
+                    float cloudMask = smoothstep(0.48, 0.78, c1 * 0.72 + c2 * 0.28);
+                    float horizonFade = smoothstep(0.025, 0.22, y);
+                    vec3 cloudCol = (uSkyMode == 1) ? vec3(0.98, 0.78, 0.65) : vec3(0.97, 0.98, 1.0);
+                    col = mix(col, cloudCol, cloudMask * horizonFade * 0.52);
                 }
-                gl_FragColor = vec4(col, 1.0);
+
+                // Night Starfield (Rustudio fs_sky style)
+                if (uSkyMode == 2 && y > 0.02) {
+                    vec2 cell = floor(dir.xz / (y + 0.35) * 90.0);
+                    float s = step(0.988, hash21(cell)) * pow(hash21(cell + 13.7), 2.5);
+                    col += vec3(0.85, 0.90, 1.0) * s * hazeVis * 0.85;
+                }
+
+                // True undistorted 3D angular Sun / Moon disc + double-Gaussian halo (Rustudio fs_sky)
+                vec3 sDir = normalize(uSunDir);
+                float cosAng = clamp(dot(dir, sDir), -1.0, 1.0);
+                float sunAng = acos(cosAng);
+                float aboveGround = smoothstep(-0.02, 0.03, y);
+                if (uSkyMode < 2) {
+                    float disc = 1.0 - smoothstep(0.024, 0.033, sunAng);
+                    float u1 = sunAng / 0.11;
+                    float u2 = sunAng / 0.34;
+                    float halo = exp(-u1 * u1) * 0.42 + exp(-u2 * u2) * 0.16;
+                    vec3 sunCol = (uSkyMode == 1) ? vec3(1.0, 0.76, 0.46) : vec3(1.0, 0.97, 0.90);
+                    col += sunCol * (disc * 1.45 + halo * 0.85) * aboveGround * mix(0.4, 1.0, hazeVis);
+                } else {
+                    float moonDisc = 1.0 - smoothstep(0.022, 0.027, sunAng);
+                    float moonHalo = exp(-(sunAng * sunAng) / 0.015) * 0.25;
+                    col += vec3(0.82, 0.88, 0.98) * (moonDisc * 0.95 + moonHalo) * aboveGround;
+                }
+
+                gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
             }
         """.trimIndent()
 
         skyProgram = linkProgram(skyVs, skyFs)
         skyPosAttr = GLES20.glGetAttribLocation(skyProgram, "aPos")
+        skyInvVpLoc = GLES20.glGetUniformLocation(skyProgram, "uInvVp")
         skyTopColorLoc = GLES20.glGetUniformLocation(skyProgram, "uTopColor")
         skyMidColorLoc = GLES20.glGetUniformLocation(skyProgram, "uMidColor")
         skyHorizonColorLoc = GLES20.glGetUniformLocation(skyProgram, "uHorizonColor")
         skySunDirLoc = GLES20.glGetUniformLocation(skyProgram, "uSunDir")
-        skyShowSunLoc = GLES20.glGetUniformLocation(skyProgram, "uShowSun")
-        skyCamYawLoc = GLES20.glGetUniformLocation(skyProgram, "uCamYaw")
-        skyCamPitchLoc = GLES20.glGetUniformLocation(skyProgram, "uCamPitch")
+        skyModeLoc = GLES20.glGetUniformLocation(skyProgram, "uSkyMode")
+        skyTimeLoc = GLES20.glGetUniformLocation(skyProgram, "uTime")
 
         val sceneVs = """
             attribute vec3 aPos;
@@ -549,6 +708,7 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             }
         """.trimIndent()
 
+        // Rustudio-inspired Linear PBR + Roblox Rational Tonemapper + Distance-Filtered Baseplate Stud Grid
         val sceneFs = """
             precision highp float;
             varying vec3 vWorldPos;
@@ -562,12 +722,22 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             uniform vec3 uCamPos;
             uniform vec3 uSunDir;
             uniform vec3 uFogColor;
+            uniform vec3 uSkyTop;
+            uniform vec3 uSunColor;
             uniform float uAmbient;
+            uniform vec3 uSpawnPos; // (x, z, halfExtent) for soft contact shadow on baseplate
 
             float hash21(vec2 p) {
                 p = fract(p * vec2(123.34, 456.21));
                 p += dot(p, p + 45.32);
                 return fract(p.x * p.y);
+            }
+
+            // Exact Roblox Studio / Rustudio rational tonemapper (shader.wgsl L175)
+            vec3 robloxTonemap(vec3 x) {
+                vec3 y = max(x, vec3(0.0));
+                vec3 mapped = y * (0.3 * y + vec3(0.4)) / (y * (0.3 * y + vec3(0.38)) + vec3(0.12));
+                return clamp(mapped, vec3(0.0), vec3(1.0));
             }
 
             void main() {
@@ -576,62 +746,76 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
                 vec3 V = normalize(uCamPos - vWorldPos);
                 vec3 H = normalize(L + V);
                 float camDist = length(uCamPos - vWorldPos);
+                float nDotV = max(dot(N, V), 0.001);
+                float nDotL = max(dot(N, L), 0.0);
 
-                vec3 albedo = uColor;
-                float specPower = 24.0;
-                float specStrength = 0.14;
+                // Work in linear color space
+                vec3 albedo = pow(max(uColor, vec3(0.001)), vec3(2.0));
+                float roughness = 0.55;
+                float metallic = 0.0;
 
-                // 1. Authentic Roblox Baseplate Stud Grid (4-stud major tiles + 1-stud minor grid)
+                // 1. Authentic Roblox Studio Baseplate Stud Grid (anti-aliased by distance)
                 if (uPartType == 1 && N.y > 0.75) {
-                    float fadeNear = 1.0 - smoothstep(28.0, 120.0, camDist);
-                    float fadeFar = 1.0 - smoothstep(65.0, 210.0, camDist);
+                    float fade1 = 1.0 - smoothstep(14.0, 58.0, camDist);
+                    float fade4 = 1.0 - smoothstep(42.0, 175.0, camDist);
+
+                    // 4x4 major tile subtle checkerboard
+                    vec2 tileIdx = floor(vWorldPos.xz * 0.25);
+                    float checker = mod(tileIdx.x + tileIdx.y, 2.0);
+                    albedo *= mix(0.96, 1.04, checker * fade4);
+
+                    // Distance-compensated anti-aliased grid line widths (eliminates shimmer!)
+                    float aa = clamp(camDist * 0.0022, 0.012, 0.14);
 
                     vec2 p1 = fract(vWorldPos.xz);
                     vec2 d1 = min(p1, 1.0 - p1);
-                    float minorLine = 1.0 - smoothstep(0.025, 0.065, min(d1.x, d1.y));
+                    float minorLine = 1.0 - smoothstep(0.018, 0.018 + aa * 1.4, min(d1.x, d1.y));
 
                     vec2 p4 = fract(vWorldPos.xz * 0.25);
                     vec2 d4 = min(p4, 1.0 - p4);
-                    float majorLine = 1.0 - smoothstep(0.014, 0.032, min(d4.x, d4.y));
+                    float majorLine = 1.0 - smoothstep(0.009, 0.009 + aa * 0.7, min(d4.x, d4.y));
 
-                    // Subtle alternating 4x4 studio tile shade
-                    vec2 tileIdx = floor(vWorldPos.xz * 0.25);
-                    float checker = mod(tileIdx.x + tileIdx.y, 2.0);
-                    albedo *= mix(0.97, 1.03, checker * fadeFar);
-
-                    // Subtle recessed stud ring in center of each 1x1 stud up close
+                    // Subtle recessed stud ring up close
                     float studDist = length(p1 - vec2(0.5, 0.5));
-                    float studRing = (1.0 - smoothstep(0.24, 0.30, studDist)) * smoothstep(0.18, 0.22, studDist);
-                    albedo = mix(albedo, albedo * 1.10, studRing * 0.35 * fadeNear);
+                    float studRing = (1.0 - smoothstep(0.24, 0.29 + aa, studDist)) * smoothstep(0.18, 0.22, studDist);
+                    albedo = mix(albedo, albedo * 1.12, studRing * 0.28 * fade1);
 
                     // Crisp Roblox Baseplate grid lines
-                    albedo = mix(albedo, albedo * 0.80, minorLine * 0.55 * fadeNear);
-                    albedo = mix(albedo, vec3(0.86, 0.88, 0.91), majorLine * 0.45 * fadeFar);
+                    albedo = mix(albedo, albedo * 0.76, minorLine * 0.48 * fade1);
+                    albedo = mix(albedo, albedo * 1.24 + vec3(0.05), majorLine * 0.42 * fade4);
+
+                    // Soft grounded contact AO shadow around SpawnLocation
+                    if (uSpawnPos.z > 0.1) {
+                        vec2 rel = abs(vWorldPos.xz - uSpawnPos.xy) - vec2(uSpawnPos.z);
+                        float boxDist = length(max(rel, vec2(0.0)));
+                        float ao = smoothstep(0.0, 1.65, boxDist);
+                        albedo *= mix(0.62, 1.0, ao);
+                    }
+                    roughness = 0.72;
                 }
 
-                // 2. Authentic Roblox SpawnLocation 8-Point Starburst Decal on top face
+                // 2. Authentic Roblox SpawnLocation 8-Point Starburst Decal + Bevel
                 if (uPartType == 2 && N.y > 0.80) {
                     vec2 c = vUv - vec2(0.5, 0.5);
                     float r = length(c);
                     float ang = atan(c.y, c.x);
 
-                    // Subtle bevel border around SpawnLocation slab
                     float edge = max(abs(c.x), abs(c.y));
-                    if (edge > 0.44) {
-                        albedo *= 0.88;
+                    if (edge > 0.445) {
+                        albedo *= 0.84;
                     }
 
-                    // 8-point curved starburst emblem + hollow center circle
                     float rays = pow(max(0.0, cos(ang * 8.0 + r * 2.2)), 4.0);
                     float starOuter = 0.20 + rays * 0.21;
-                    float inStar = smoothstep(starOuter + 0.015, starOuter - 0.015, r);
+                    float inStar = smoothstep(starOuter + 0.012, starOuter - 0.012, r);
                     float centerHole = smoothstep(0.125, 0.145, r);
-                    float ring = smoothstep(0.165, 0.150, r) * smoothstep(0.105, 0.120, r);
+                    float ring = smoothstep(0.165, 0.148, r) * smoothstep(0.105, 0.120, r);
                     float decalMask = clamp(inStar * centerHole + ring, 0.0, 1.0);
-                    albedo = mix(albedo, vec3(0.08, 0.09, 0.11), decalMask * 0.92);
+                    albedo = mix(albedo, vec3(0.012, 0.014, 0.018), decalMask * 0.94);
+                    roughness = 0.45;
                 }
 
-                // 3. Classic R6 Avatar Smiley Face on front face of Head
+                // 3. Classic R6 Avatar Smiley Face on Head
                 if (uPartType == 3 && N.z > 0.70) {
                     vec2 c = vUv - vec2(0.5, 0.5);
                     float leftEye = smoothstep(0.065, 0.045, length(vec2((c.x + 0.16) * 1.25, c.y - 0.10)));
@@ -639,57 +823,72 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
                     float smileR = length(vec2(c.x, c.y + 0.02));
                     float smileArc = smoothstep(0.032, 0.014, abs(smileR - 0.20)) * step(c.y, -0.06);
                     float faceMask = clamp(leftEye + rightEye + smileArc, 0.0, 1.0);
-                    albedo = mix(albedo, vec3(0.09, 0.09, 0.10), faceMask);
+                    albedo = mix(albedo, vec3(0.015, 0.015, 0.02), faceMask);
                 }
 
-                // Procedural Roblox Material Shaders
+                // Procedural Roblox PBR Materials
                 if (uMaterial == 1 && uPartType == 0 && N.y > 0.80) {
-                    // Plastic stud dots on top
                     vec2 p = fract(vWorldPos.xz);
                     float sd = length(p - vec2(0.5, 0.5));
-                    float stud = smoothstep(0.30, 0.24, sd) * (1.0 - smoothstep(25.0, 75.0, camDist));
-                    albedo = mix(albedo, albedo * 1.09, stud * 0.35);
+                    float stud = smoothstep(0.30, 0.24, sd) * (1.0 - smoothstep(22.0, 65.0, camDist));
+                    albedo = mix(albedo, albedo * 1.12, stud * 0.35);
+                    roughness = 0.48;
                 } else if (uMaterial == 3) {
-                    // Wood grain
-                    float grain = sin(vWorldPos.x * 5.0 + sin(vWorldPos.z * 2.5) * 1.5) * 0.5 + 0.5;
-                    albedo *= mix(0.88, 1.08, grain);
-                    specStrength = 0.06;
+                    float grain = sin(vWorldPos.x * 5.2 + sin(vWorldPos.z * 2.4) * 1.5) * 0.5 + 0.5;
+                    albedo *= mix(0.84, 1.12, grain);
+                    roughness = 0.78;
                 } else if (uMaterial == 4) {
-                    // Metal
-                    specPower = 48.0;
-                    specStrength = 0.45;
+                    metallic = 0.82;
+                    roughness = 0.26;
                 } else if (uMaterial == 5) {
-                    // Glass
-                    specPower = 64.0;
-                    specStrength = 0.55;
+                    roughness = 0.12;
                 } else if (uMaterial == 6 || uMaterial == 8) {
-                    // Marble / Basalt stone texture
                     float n = hash21(floor(vWorldPos.xz * 2.5 + vWorldPos.yy * 2.5));
-                    albedo *= mix(0.90, 1.08, n);
-                    specStrength = 0.12;
+                    albedo *= mix(0.86, 1.10, n);
+                    roughness = 0.68;
                 } else if (uMaterial == 7) {
-                    // Grass organic blades
                     float n = hash21(floor(vWorldPos.xz * 3.0));
-                    albedo *= mix(0.86, 1.12, n);
-                    specStrength = 0.04;
+                    albedo *= mix(0.82, 1.14, n);
+                    roughness = 0.88;
                 }
 
-                // Hemisphere + Directional Sun + Blinn-Phong Specular Lighting
-                vec3 lit;
+                // Subtle vertical edge contact darkening on side faces near ground y=0
+                if (uPartType != 1 && abs(N.y) < 0.5) {
+                    float baseAo = smoothstep(-0.05, 0.65, vWorldPos.y);
+                    albedo *= mix(0.76, 1.0, baseAo);
+                }
+
+                // Linear PBR Lighting + Hemisphere Sky/Ground Irradiance
+                vec3 litLinear;
                 if (uMaterial == 2) {
-                    // Neon self-illuminated emissive
-                    lit = albedo * 1.18 + vec3(0.06);
+                    // Neon emissive
+                    litLinear = albedo * 1.85 + vec3(0.08);
                 } else {
-                    float nDotL = max(dot(N, L), 0.0);
                     float hemi = N.y * 0.5 + 0.5;
-                    vec3 ambientCol = mix(vec3(0.42, 0.46, 0.54), vec3(0.82, 0.90, 0.98), hemi) * uAmbient;
-                    float spec = pow(max(dot(N, H), 0.0), specPower) * specStrength;
-                    lit = albedo * (ambientCol + vec3(1.0, 0.98, 0.93) * nDotL * (1.0 - uAmbient * 0.55)) + vec3(spec);
+                    vec3 groundCol = vec3(0.18, 0.20, 0.23);
+                    vec3 skyEnv = mix(groundCol, pow(uSkyTop, vec3(2.0)) * 1.35 + vec3(0.24), hemi);
+                    vec3 ambient = albedo * (1.0 - metallic * 0.5) * skyEnv * (uAmbient * 1.45);
+
+                    // Blinn-GGX style specular + Fresnel
+                    float specPow = mix(96.0, 12.0, roughness);
+                    float fresnel = pow(1.0 - nDotV, 4.0);
+                    vec3 f0 = mix(vec3(0.04), albedo, metallic);
+                    vec3 specCol = mix(f0, vec3(1.0), fresnel * (1.0 - roughness * 0.6));
+                    float specTerm = pow(max(dot(N, H), 0.0), specPow) * (1.0 - roughness * 0.72);
+
+                    vec3 diffuse = albedo * (1.0 - metallic) * uSunColor * nDotL * 0.92;
+                    vec3 specular = specCol * uSunColor * specTerm * 0.85;
+                    vec3 envSpec = specCol * skyEnv * (0.22 + fresnel * 0.35) * (1.0 - roughness * 0.65);
+
+                    litLinear = ambient + diffuse + specular + envSpec;
                 }
 
-                // Atmospheric Horizon Fog (seamlessly blends Baseplate into Roblox sky!)
-                float fogFactor = smoothstep(70.0, 225.0, camDist);
-                vec3 finalCol = mix(lit, uFogColor, fogFactor);
+                // Apply exact Roblox Studio / Rustudio Rational Tonemapper
+                vec3 toneMapped = robloxTonemap(litLinear);
+
+                // Rustudio exponential atmospheric fog (seamless blend into sky horizon!)
+                float fogAmt = 1.0 - clamp(exp2(-0.0092 * max(camDist - 26.0, 0.0)), 0.0, 1.0);
+                vec3 finalCol = mix(toneMapped, uFogColor, fogAmt);
 
                 gl_FragColor = vec4(finalCol, uAlpha);
             }
@@ -708,7 +907,10 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
         uCamPosLoc = GLES20.glGetUniformLocation(sceneProgram, "uCamPos")
         uSunDirLoc = GLES20.glGetUniformLocation(sceneProgram, "uSunDir")
         uFogColorLoc = GLES20.glGetUniformLocation(sceneProgram, "uFogColor")
+        uSkyTopLoc = GLES20.glGetUniformLocation(sceneProgram, "uSkyTop")
+        uSunColorLoc = GLES20.glGetUniformLocation(sceneProgram, "uSunColor")
         uAmbientLoc = GLES20.glGetUniformLocation(sceneProgram, "uAmbient")
+        uSpawnPosLoc = GLES20.glGetUniformLocation(sceneProgram, "uSpawnPos")
 
         val lineVs = """
             attribute vec3 aPos;
@@ -762,6 +964,11 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
         )
         wireBoxBuffer = toFloatBuffer(wire)
         wireBoxVertexCount = wire.size / 3
+
+        // 3D Axis arrows (shaft + arrowhead wings)
+        gizmoXBuffer = toFloatBuffer(floatArrayOf(0f,0f,0f, 1f,0f,0f,  1f,0f,0f, 0.82f,0.12f,0f,  1f,0f,0f, 0.82f,-0.12f,0f))
+        gizmoYBuffer = toFloatBuffer(floatArrayOf(0f,0f,0f, 0f,1f,0f,  0f,1f,0f, 0.12f,0.82f,0f,  0f,1f,0f, -0.12f,0.82f,0f))
+        gizmoZBuffer = toFloatBuffer(floatArrayOf(0f,0f,0f, 0f,0f,1f,  0f,0f,1f, 0f,0.12f,0.82f,  0f,0f,1f, 0f,-0.12f,0.82f))
     }
 
     private fun buildBoxMesh(): MeshBuffers {
@@ -780,19 +987,12 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             add(x0, y0, z0, 0f, 0f); add(x2, y2, z2, 1f, 1f); add(x3, y3, z3, 0f, 1f)
         }
         val h = 0.5f
-        // Top (+Y)
         quad(-h, h, h, h, h, h, h, h, -h, -h, h, -h, 0f, 1f, 0f)
-        // Bottom (-Y)
         quad(-h, -h, -h, h, -h, -h, h, -h, h, -h, -h, h, 0f, -1f, 0f)
-        // Front (+Z)
         quad(-h, -h, h, h, -h, h, h, h, h, -h, h, h, 0f, 0f, 1f)
-        // Back (-Z)
         quad(h, -h, -h, -h, -h, -h, -h, h, -h, h, h, -h, 0f, 0f, -1f)
-        // Left (-X)
         quad(-h, -h, -h, -h, -h, h, -h, h, h, -h, h, -h, -1f, 0f, 0f)
-        // Right (+X)
         quad(h, -h, h, h, -h, -h, h, h, -h, h, h, h, 1f, 0f, 0f)
-
         return MeshBuffers(toFloatBuffer(v.toFloatArray()), v.size / 8)
     }
 
@@ -821,17 +1021,11 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
         }
         val h = 0.5f
         val sn = 0.70710677f
-        // Bottom
         quad(-h, -h, -h, h, -h, -h, h, -h, h, -h, -h, h, 0f, -1f, 0f)
-        // Back (-Z)
         quad(h, -h, -h, -h, -h, -h, -h, h, -h, h, h, -h, 0f, 0f, -1f)
-        // Sloped front (+Y, +Z)
         quad(-h, -h, h, h, -h, h, h, h, -h, -h, h, -h, 0f, sn, sn)
-        // Left triangle (-X)
         tri(-h, -h, -h, -h, -h, h, -h, h, -h, -1f, 0f, 0f)
-        // Right triangle (+X)
         tri(h, -h, h, h, -h, -h, h, h, -h, 1f, 0f, 0f)
-
         return MeshBuffers(toFloatBuffer(v.toFloatArray()), v.size / 8)
     }
 
@@ -849,17 +1043,14 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             val x0 = c0 * h; val z0 = s0 * h
             val x1 = c1 * h; val z1 = s1 * h
 
-            // Top cap
             add(0f, h, 0f, 0f, 1f, 0f, 0.5f, 0.5f)
             add(x1, h, z1, 0f, 1f, 0f, 0.5f + x1, 0.5f + z1)
             add(x0, h, z0, 0f, 1f, 0f, 0.5f + x0, 0.5f + z0)
 
-            // Bottom cap
             add(0f, -h, 0f, 0f, -1f, 0f, 0.5f, 0.5f)
             add(x0, -h, z0, 0f, -1f, 0f, 0.5f + x0, 0.5f + z0)
             add(x1, -h, z1, 0f, -1f, 0f, 0.5f + x1, 0.5f + z1)
 
-            // Side quad
             add(x0, -h, z0, c0, 0f, s0, i.toFloat() / segments, 0f)
             add(x1, -h, z1, c1, 0f, s1, (i + 1f) / segments, 0f)
             add(x1, h, z1, c1, 0f, s1, (i + 1f) / segments, 1f)
