@@ -295,7 +295,6 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 showSettings = false,
                 showAuthScreen = false,
                 showMcpScreen = false,
-                showForgeScreen = false,
                 showNotifications = false,
                 publishError = null,
                 publishMessage = null
@@ -305,7 +304,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openAuth(open: Boolean) {
         _uiState.update {
-            it.copy(showAuthScreen = open, showMcpScreen = false, showPublishScreen = false, showForgeScreen = false, authError = null, quickSignInCode = null)
+            it.copy(showAuthScreen = open, showMcpScreen = false, showPublishScreen = false, authError = null, quickSignInCode = null)
         }
     }
 
