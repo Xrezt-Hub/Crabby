@@ -693,7 +693,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
             it.copy(
                 projects = updated,
                 activeProjectId = if (openImmediately) proj.id else it.activeProjectId,
-                selectedObjectId = if (openImmediately) proj.objects.firstOrNull()?.id else it.selectedObjectId,
+                selectedObjectId = if (openImmediately) null else it.selectedObjectId,
                 openScriptIds = if (openImmediately) proj.scripts.take(1).map { s -> s.id } else it.openScriptIds,
                 activeScriptId = if (openImmediately) proj.scripts.firstOrNull()?.id else it.activeScriptId,
                 currentTab = if (openImmediately) MainTab.STUDIO else it.currentTab,
@@ -709,7 +709,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update {
             it.copy(
                 activeProjectId = proj.id,
-                selectedObjectId = proj.objects.firstOrNull()?.id,
+                selectedObjectId = null,
                 openScriptIds = proj.scripts.take(2).map { s -> s.id },
                 activeScriptId = proj.scripts.firstOrNull()?.id,
                 currentTab = MainTab.STUDIO,

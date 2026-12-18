@@ -88,15 +88,15 @@ object RobloxTemplatesCatalog {
         val info = allTemplates.firstOrNull { it.id.equals(templateName, ignoreCase = true) || it.name.equals(templateName, ignoreCase = true) }
             ?: allTemplates.first()
 
-        val modernBase = part("Baseplate", Vec3(0f, -1f, 0f), Vec3(56f, 2f, 56f), 0xFFA3A2A5, mat = PartMaterial.SmoothPlastic)
-        val spawn = part("SpawnLocation", Vec3(0f, 0.5f, 12f), Vec3(6f, 1f, 6f), 0xFFCFD8DC, cls = SceneClassName.SpawnLocation, mat = PartMaterial.SmoothPlastic)
+        val modernBase = part("Baseplate", Vec3(0f, -1f, 0f), Vec3(400f, 2f, 400f), 0xFF969BA3, mat = PartMaterial.SmoothPlastic)
+        val spawn = part("SpawnLocation", Vec3(0f, 0.5f, 0f), Vec3(6f, 1f, 6f), 0xFFD4D7DC, cls = SceneClassName.SpawnLocation, mat = PartMaterial.SmoothPlastic)
 
         return when (info.id) {
             "Classic Baseplate" -> CrabbyProject(
                 id = id, name = name, template = info.name, createdAt = now, updatedAt = now, accentHex = info.accentHex,
                 objects = listOf(
-                    part("Baseplate", Vec3(0f, -1f, 0f), Vec3(56f, 2f, 56f), 0xFF635F62, mat = PartMaterial.Plastic),
-                    part("SpawnLocation", Vec3(0f, 0.5f, 0f), Vec3(6f, 1f, 6f), 0xFFA3A2A5, cls = SceneClassName.SpawnLocation, mat = PartMaterial.Plastic)
+                    part("Baseplate", Vec3(0f, -1f, 0f), Vec3(400f, 2f, 400f), 0xFF635F62, mat = PartMaterial.Plastic),
+                    part("SpawnLocation", Vec3(0f, 0.5f, 0f), Vec3(6f, 1f, 6f), 0xFFD4D7DC, cls = SceneClassName.SpawnLocation, mat = PartMaterial.Plastic)
                 ),
                 scripts = listOf(
                     ScriptFile(
@@ -189,7 +189,7 @@ end
             "Racing" -> {
                 val trackId = UUID.randomUUID().toString()
                 val objs = listOf(
-                    part("GrassField", Vec3(0f, -1f, 0f), Vec3(64f, 2f, 52f), 0xFF4B8B3B, mat = PartMaterial.Grass),
+                    part("GrassField", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF4B8B3B, mat = PartMaterial.Grass),
                     SceneObject(id = trackId, name = "RaceTrack", className = SceneClassName.Folder),
                     part("StraightSouth", Vec3(0f, 0.1f, 14f), Vec3(36f, 0.4f, 10f), 0xFF33363F, mat = PartMaterial.Basalt, parentId = trackId),
                     part("StraightNorth", Vec3(0f, 0.1f, -14f), Vec3(36f, 0.4f, 10f), 0xFF33363F, mat = PartMaterial.Basalt, parentId = trackId),
@@ -220,7 +220,7 @@ end
 
             "Village" -> {
                 val objs = mutableListOf(
-                    part("MeadowGround", Vec3(0f, -1f, 0f), Vec3(58f, 2f, 58f), 0xFF568D45, mat = PartMaterial.Grass),
+                    part("MeadowGround", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF568D45, mat = PartMaterial.Grass),
                     part("TownPlaza", Vec3(0f, 0.1f, 0f), Vec3(18f, 0.4f, 18f), 0xFFA59E96, mat = PartMaterial.Basalt),
                     part("FountainBase", Vec3(0f, 0.9f, 0f), Vec3(5f, 1.2f, 5f), 0xFFBDBDBD, cls = SceneClassName.CylinderPart, mat = PartMaterial.Marble),
                     part("FountainWater", Vec3(0f, 1.6f, 0f), Vec3(3.8f, 0.5f, 3.8f), 0xFF29B6F6, cls = SceneClassName.CylinderPart, mat = PartMaterial.Glass, transparency = 0.25f),
@@ -250,7 +250,7 @@ end
                 val stone = 0xFF8E959E
                 val darkStone = 0xFF606770
                 val objs = listOf(
-                    part("CastleGround", Vec3(0f, -1f, 0f), Vec3(60f, 2f, 60f), 0xFF4A7C3E, mat = PartMaterial.Grass),
+                    part("CastleGround", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF4A7C3E, mat = PartMaterial.Grass),
                     part("Courtyard", Vec3(0f, 0.1f, 0f), Vec3(26f, 0.4f, 26f), 0xFF9E9E9E, mat = PartMaterial.Basalt),
                     part("WallNorth", Vec3(0f, 4.5f, -14f), Vec3(28f, 9f, 2.2f), stone, mat = PartMaterial.Basalt),
                     part("WallWest", Vec3(-14f, 4.5f, 0f), Vec3(2.2f, 9f, 28f), stone, mat = PartMaterial.Basalt),
@@ -276,7 +276,7 @@ end
 
             "Suburban" -> {
                 val objs = mutableListOf(
-                    part("GrassLot", Vec3(0f, -1f, 0f), Vec3(60f, 2f, 56f), 0xFF5DA34B, mat = PartMaterial.Grass),
+                    part("GrassLot", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF5DA34B, mat = PartMaterial.Grass),
                     part("MainRoad", Vec3(0f, 0.1f, 6f), Vec3(58f, 0.35f, 9f), 0xFF373A42, mat = PartMaterial.Basalt),
                     part("RoadStripe1", Vec3(-12f, 0.3f, 6f), Vec3(7f, 0.1f, 0.5f), 0xFFFFD54F),
                     part("RoadStripe2", Vec3(0f, 0.3f, 6f), Vec3(7f, 0.1f, 0.5f), 0xFFFFD54F),
@@ -298,7 +298,7 @@ end
 
             "City" -> {
                 val objs = listOf(
-                    part("CityBase", Vec3(0f, -1f, 0f), Vec3(62f, 2f, 62f), 0xFF454A54, mat = PartMaterial.Basalt),
+                    part("CityBase", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF454A54, mat = PartMaterial.Basalt),
                     part("RoadNS", Vec3(0f, 0.15f, 0f), Vec3(10f, 0.35f, 60f), 0xFF282C34, mat = PartMaterial.Basalt),
                     part("RoadEW", Vec3(0f, 0.15f, 0f), Vec3(60f, 0.35f, 10f), 0xFF282C34, mat = PartMaterial.Basalt),
                     part("SkyscraperNW", Vec3(-15f, 11f, -15f), Vec3(12f, 22f, 12f), 0xFF546E7A, mat = PartMaterial.Glass),
@@ -318,7 +318,7 @@ end
 
             "Pirate Island" -> {
                 val objs = listOf(
-                    part("OceanWater", Vec3(0f, -1.2f, 0f), Vec3(68f, 1.6f, 68f), 0xFF00ACC1, mat = PartMaterial.Glass, transparency = 0.2f),
+                    part("OceanWater", Vec3(0f, -1.2f, 0f), Vec3(320f, 1.6f, 320f), 0xFF00ACC1, mat = PartMaterial.Glass, transparency = 0.2f),
                     part("SandIsland", Vec3(0f, 0.2f, 0f), Vec3(26f, 2.2f, 24f), 0xFFE6C88C, cls = SceneClassName.CylinderPart, mat = PartMaterial.SmoothPlastic),
                     part("GrassPeak", Vec3(-2f, 2.0f, -3f), Vec3(14f, 2.4f, 14f), 0xFF558B2F, cls = SceneClassName.CylinderPart, mat = PartMaterial.Grass),
                     part("WoodenPier", Vec3(0f, 0.8f, 15f), Vec3(4.5f, 0.6f, 12f), 0xFF8D6E63, mat = PartMaterial.Wood),
@@ -337,7 +337,7 @@ end
 
             "Western" -> {
                 val objs = listOf(
-                    part("DesertFloor", Vec3(0f, -1f, 0f), Vec3(62f, 2f, 62f), 0xFFD7A86E, mat = PartMaterial.SmoothPlastic),
+                    part("DesertFloor", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFFD7A86E, mat = PartMaterial.SmoothPlastic),
                     part("DirtRoad", Vec3(0f, 0.1f, 0f), Vec3(10f, 0.3f, 58f), 0xFFB88652, mat = PartMaterial.SmoothPlastic),
                     part("Saloon", Vec3(-12f, 4.0f, -4f), Vec3(10f, 8f, 12f), 0xFF8D6E63, mat = PartMaterial.Wood),
                     part("SaloonSign", Vec3(-6.8f, 7.2f, -4f), Vec3(0.4f, 2.2f, 8f), 0xFFFFCA28, mat = PartMaterial.Wood),
@@ -377,7 +377,7 @@ end
 
             "Capture the Flag" -> {
                 val objs = listOf(
-                    part("Battlefield", Vec3(0f, -1f, 0f), Vec3(64f, 2f, 44f), 0xFF4F8A46, mat = PartMaterial.Grass),
+                    part("Battlefield", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF4F8A46, mat = PartMaterial.Grass),
                     part("River", Vec3(0f, 0.05f, 0f), Vec3(8f, 0.3f, 44f), 0xFF039BE5, mat = PartMaterial.Glass, transparency = 0.25f),
                     part("CenterBridge", Vec3(0f, 0.6f, 0f), Vec3(12f, 0.7f, 8f), 0xFF8D6E63, mat = PartMaterial.Wood),
                     part("RedBase", Vec3(-22f, 2.5f, 0f), Vec3(10f, 5f, 14f), 0xFFD32F2F, mat = PartMaterial.Basalt),
@@ -397,7 +397,7 @@ end
 
             "Team FFA Arena" -> {
                 val objs = listOf(
-                    part("ArenaFloor", Vec3(0f, -1f, 0f), Vec3(52f, 2f, 52f), 0xFF37474F, mat = PartMaterial.Metal),
+                    part("ArenaFloor", Vec3(0f, -1f, 0f), Vec3(240f, 2f, 240f), 0xFF37474F, mat = PartMaterial.Metal),
                     part("WallN", Vec3(0f, 3.5f, -25f), Vec3(52f, 7f, 2f), 0xFF263238, mat = PartMaterial.Basalt),
                     part("WallS", Vec3(0f, 3.5f, 25f), Vec3(52f, 7f, 2f), 0xFF263238, mat = PartMaterial.Basalt),
                     part("WallE", Vec3(25f, 3.5f, 0f), Vec3(2f, 7f, 52f), 0xFF263238, mat = PartMaterial.Basalt),
@@ -418,7 +418,7 @@ end
 
             "Move It Simulator" -> {
                 val objs = listOf(
-                    part("HubFloor", Vec3(0f, -1f, 0f), Vec3(56f, 2f, 56f), 0xFF66BB6A, mat = PartMaterial.Grass),
+                    part("HubFloor", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF66BB6A, mat = PartMaterial.Grass),
                     part("HubPlaza", Vec3(0f, 0.1f, 0f), Vec3(24f, 0.4f, 24f), 0xFFECEFF1, cls = SceneClassName.CylinderPart),
                     part("ShopBooth", Vec3(-12f, 3.0f, -8f), Vec3(8f, 6f, 5f), 0xFF42A5F5, mat = PartMaterial.SmoothPlastic),
                     part("ShopSign", Vec3(-12f, 6.8f, -5.4f), Vec3(7f, 1.6f, 0.4f), 0xFFFFD54F, mat = PartMaterial.Neon),
@@ -438,7 +438,7 @@ end
 
             "Concert Stage" -> {
                 val objs = listOf(
-                    part("VenueFloor", Vec3(0f, -1f, 0f), Vec3(58f, 2f, 58f), 0xFF1F1D2B, mat = PartMaterial.Basalt),
+                    part("VenueFloor", Vec3(0f, -1f, 0f), Vec3(260f, 2f, 260f), 0xFF1F1D2B, mat = PartMaterial.Basalt),
                     part("MainStage", Vec3(0f, 1.5f, -12f), Vec3(24f, 3f, 12f), 0xFF262335, mat = PartMaterial.Metal),
                     part("LedBackdrop", Vec3(0f, 8.5f, -17.5f), Vec3(20f, 10f, 0.8f), 0xFFE040FB, mat = PartMaterial.Neon),
                     part("TrussL", Vec3(-11.5f, 8.5f, -7f), Vec3(1.2f, 14f, 1.2f), 0xFF78909C, mat = PartMaterial.Metal),
