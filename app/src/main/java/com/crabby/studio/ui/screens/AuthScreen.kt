@@ -1,5 +1,6 @@
 package com.crabby.studio.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
@@ -22,7 +23,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Login
 import androidx.compose.material.icons.rounded.Logout
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -36,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.crabby.studio.CrabbyUiState
@@ -67,14 +72,21 @@ fun AuthScreen(
     val palette = LocalCrabbyPalette.current
     val context = LocalContext.current
     var guestName by remember { mutableStateOf(state.session.displayName.ifBlank { "Crabby Builder" }) }
+    var cookieInput by remember { mutableStateOf("") }
 
     val publishedGames = state.projects.filter {
         it.robloxPlaceId.isNotBlank() || it.lastPublishedVersion != null
     }
 
     fun openBrowser(url: String) {
-        runCatching {
-            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(url))
+        val uri = Uri.parse(url)
+        val ok = runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+        }.isSuccess
+        if (!ok) {
+            runCatching {
+                CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+            }
         }
     }
 
@@ -93,6 +105,22 @@ fun AuthScreen(
             Text("Roblox Profile & Account", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
         }
 
+        if (state.authError != null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.coralHighlight.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, palette.coralHighlight.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = state.authError,
+                    color = palette.coralHighlight,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
         // Security Guarantee Card
         CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +134,7 @@ fun AuthScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Crabby never asks for your Roblox password. Sign in strictly via official Roblox OAuth 2.0 PKCE, Cross-Device Quick Sign-In, or Local Studio mode.",
+                        "Sign in via Roblox Quick Sign-In to unlock exact official Roblox Studio .rbxl templates directly from Roblox CDN.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.textSecondary
                     )
@@ -168,6 +196,153 @@ fun AuthScreen(
                             Text("Sign Out", color = palette.coralHighlight, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+        }
+
+        // Official Roblox Quick Sign-In Code (Ported from Rustudio quick_login.rs)
+        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Roblox Quick Sign-In (Recommended)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Generates a 6-character code, copies it automatically, and opens Roblox in your browser. Once you tap Confirm on Roblox, Crabby signs you in automatically!",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary
+            )
+            Spacer(Modifier.height(12.dp))
+
+            val quick = state.quickSignInCode
+            if (quick != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(palette.bgDeep)
+                        .clickable { viewModel.copyQuickCodeAndOpen(context) }
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy", tint = palette.accentSoft, modifier = Modifier.size(13.dp))
+                            Text("TAP CODE TO COPY & OPEN BROWSER", color = palette.textMuted, fontSize = 10.sp, letterSpacing = 0.8.sp)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = quick.code,
+                            color = palette.accentSoft,
+                            fontSize = 32.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 6.sp
+                        )
+                        if (state.quickSignInStatus != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    strokeWidth = 2.dp,
+                                    color = palette.mintSuccess
+                                )
+                                Text(
+                                    text = state.quickSignInStatus,
+                                    color = palette.mintSuccess,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CrabbyPrimaryPill(
+                        text = "Copy Code & Open Roblox",
+                        icon = Icons.Rounded.OpenInBrowser,
+                        onClick = { viewModel.copyQuickCodeAndOpen(context) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { viewModel.cancelQuickSignIn() }) {
+                        Text("Cancel", color = palette.textSecondary)
+                    }
+                }
+            } else {
+                CrabbyPrimaryPill(
+                    text = if (state.authLoading) "Requesting Code..." else "Generate Code & Open Roblox",
+                    icon = Icons.Rounded.QrCode2,
+                    onClick = { if (!state.authLoading) viewModel.generateQuickSignInCode(context) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // Direct .ROBLOSECURITY Cookie Sign-In (Rustudio fallback)
+        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Rounded.Key, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(16.dp))
+                Text("Sign In with .ROBLOSECURITY Cookie", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "If Roblox blocks Quick Sign-In with a captcha, paste your .ROBLOSECURITY cookie here to unlock official Roblox Studio .rbxl template downloads.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = cookieInput,
+                onValueChange = { cookieInput = it },
+                label = { Text(".ROBLOSECURITY cookie") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            CrabbyPrimaryPill(
+                text = "Sign In with Cookie",
+                icon = Icons.Rounded.Login,
+                onClick = {
+                    if (cookieInput.isNotBlank() && !state.authLoading) {
+                        viewModel.signInWithRobloxCookie(cookieInput)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Official Roblox OAuth 2.0 PKCE
+        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
+            Text("Official Roblox OAuth 2.0 (PKCE)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Redirects securely to apis.roblox.com using S256 PKCE. Configure your OAuth Client ID in Settings → Account.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.textSecondary
+            )
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = palette.surfaceGlassStrong,
+                border = BorderStroke(1.dp, palette.borderSubtle),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.startRobloxOAuth(context) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Rounded.Login, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Continue with Roblox OAuth", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 }
             }
         }
@@ -286,91 +461,6 @@ fun AuthScreen(
             }
         }
 
-        // Official Roblox OAuth 2.0 PKCE
-        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Official Roblox OAuth 2.0 (PKCE)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Redirects securely to apis.roblox.com in Chrome Custom Tabs using S256 PKCE. Configure your OAuth Client ID in Settings → Account.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
-            )
-            Spacer(Modifier.height(12.dp))
-            CrabbyPrimaryPill(
-                text = "Continue with Roblox OAuth",
-                icon = Icons.Rounded.Login,
-                onClick = { viewModel.startRobloxOAuth(context) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        // Official Roblox Quick Sign-In Code
-        CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
-            Text("Roblox Quick Sign-In Code", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Generates an official cross-device login code from Roblox's auth-token-service so you can approve sign-in directly inside the Roblox app or website.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textSecondary
-            )
-            Spacer(Modifier.height(12.dp))
-
-            val quick = state.quickSignInCode
-            if (quick != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(palette.bgDeep)
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("YOUR ROBLOX CODE", color = palette.textMuted, fontSize = 11.sp, letterSpacing = 1.sp)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = quick.code,
-                            color = palette.accentSoft,
-                            fontSize = 30.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 6.sp
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                CrabbyPrimaryPill(
-                    text = "Confirm Code on Roblox.com",
-                    icon = Icons.Rounded.OpenInBrowser,
-                    onClick = { viewModel.authManager.openQuickSignInPortal(context, quick.confirmUrl) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            } else {
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = palette.surfaceGlassStrong,
-                    border = BorderStroke(1.dp, palette.borderSubtle),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.generateQuickSignInCode() }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (state.authLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.accentSoft)
-                        } else {
-                            Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = palette.accentSoft, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Generate Quick Sign-In Code", color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
-
         // Local Offline Studio Profile
         CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
             Text("Local Studio Profile (Offline)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
@@ -394,22 +484,6 @@ fun AuthScreen(
                 onClick = { viewModel.signInLocalGuest(guestName) },
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-
-        if (state.authError != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = palette.coralHighlight.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, palette.coralHighlight.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = state.authError,
-                    color = palette.coralHighlight,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
         }
     }
 }

@@ -301,7 +301,7 @@ fun HomeScreen(
             }
         }
 
-        // Quick Access 2x2 Grid + Forge AI + MCP Connectors Banner
+        // Quick Access 2x2 Grid + MCP Connectors Banner
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -532,6 +532,12 @@ fun HomeScreen(
             onDismiss = { showNewProjectDialog = false },
             onCreate = { name, template ->
                 viewModel.createProject(name, template, openImmediately = true)
+                showNewProjectDialog = false
+            },
+            officialTemplates = state.officialTemplates,
+            iconPaths = state.templateIconPaths,
+            onCreateOfficial = { name, tpl ->
+                viewModel.createProjectFromOfficialTemplate(tpl, customName = name, openImmediately = true)
                 showNewProjectDialog = false
             }
         )
