@@ -28,7 +28,8 @@ data class Forged3DModel(
     val objects: List<SceneObject>,
     val optionalScriptName: String? = null,
     val optionalLuauScript: String? = null,
-    val summary: String
+    val summary: String,
+    val poweredBy: String = "Offline Procedural"
 )
 
 data class ForgedGuiElement(
@@ -46,7 +47,10 @@ data class ForgedGuiDesign(
     val subtitle: String,
     val elements: List<ForgedGuiElement>,
     val luauScript: String,
-    val summary: String
+    val summary: String,
+    val poweredBy: String = "Offline Procedural",
+    val customAccentHex: Long? = null,
+    val customBgHex: Long? = null
 )
 
 /**
