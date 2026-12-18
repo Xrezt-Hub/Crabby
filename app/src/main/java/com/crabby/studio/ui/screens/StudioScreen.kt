@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,12 +42,15 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Landscape
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Publish
 import androidx.compose.material.icons.rounded.RotateRight
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Transform
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -61,19 +66,25 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.crabby.studio.CrabbyUiState
 import com.crabby.studio.CrabbyViewModel
+import com.crabby.studio.data.catalog.RobloxTemplatesCatalog
 import com.crabby.studio.data.model.CrabbyProject
 import com.crabby.studio.data.model.PartMaterial
 import com.crabby.studio.data.model.SceneClassName
@@ -128,8 +139,8 @@ private fun ProjectManagerView(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 110.dp),
+            .padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -140,7 +151,7 @@ private fun ProjectManagerView(
             ) {
                 Column {
                     Text("Crabby Studio", style = MaterialTheme.typography.headlineMedium, color = palette.textPrimary)
-                    Text("Mobile 3D & Luau Workspace", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                    Text("16 Official Roblox Studio Templates • Landscape 3D & Luau", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
@@ -154,12 +165,12 @@ private fun ProjectManagerView(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.FileUpload, contentDescription = "Import", tint = palette.accentSoft, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Import", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(5.dp))
+                            Text("Import .rbxlx", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     CrabbyPrimaryPill(
-                        text = "New",
+                        text = "New Experience",
                         icon = Icons.Rounded.Add,
                         onClick = { showCreateDialog = true }
                     )
@@ -167,22 +178,79 @@ private fun ProjectManagerView(
             }
         }
 
+        // Quick Template Launcher Strip right in Studio Home!
+        item {
+            Text("Roblox Studio Templates", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                RobloxTemplatesCatalog.allTemplates.forEach { tpl ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = palette.surfaceGlass,
+                        border = BorderStroke(1.dp, Color(tpl.accentHex).copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .width(172.dp)
+                            .clickable {
+                                viewModel.createProject(tpl.name, tpl.id, openImmediately = true)
+                            }
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(Color(tpl.skyHex), Color(tpl.accentHex).copy(alpha = 0.85f))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.BottomStart
+                            ) {
+                                Text(
+                                    tpl.category.uppercase(),
+                                    color = Color.White,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    modifier = Modifier
+                                        .padding(6.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0x66000000))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(tpl.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tpl.subtitle, color = palette.textSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Text("Your Projects (${state.projects.size})", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+        }
+
         if (state.projects.isEmpty()) {
             item {
                 CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        CrabbyMascot(size = 90.dp, mood = CrabbyMood.WAVING)
-                        Spacer(Modifier.height(12.dp))
-                        Text("No experiences yet", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-                        Spacer(Modifier.height(4.dp))
-                        Text("Create a fresh Baseplate, Obby, or import an existing .rbxlx file.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
-                        Spacer(Modifier.height(16.dp))
-                        CrabbyPrimaryPill(text = "Create First Experience", icon = Icons.Rounded.Add, onClick = { showCreateDialog = true })
+                        CrabbyMascot(size = 70.dp, mood = CrabbyMood.WAVING)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("No experiences yet", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+                            Text("Pick any Roblox Studio template above or import an existing .rbxlx file.", style = MaterialTheme.typography.bodyMedium, color = palette.textSecondary)
+                        }
+                        CrabbyPrimaryPill(text = "Browse Templates", icon = Icons.Rounded.Add, onClick = { showCreateDialog = true })
                     }
                 }
             }
@@ -200,8 +268,8 @@ private fun ProjectManagerView(
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .size(42.dp)
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(Color(project.accentHex).copy(alpha = 0.22f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -279,50 +347,137 @@ fun CreateProjectDialog(
     val palette = LocalCrabbyPalette.current
     var name by remember { mutableStateOf("") }
     var selectedTemplate by remember { mutableStateOf("Baseplate") }
-    val templates = listOf("Baseplate", "Obby Starter", "Tycoon Base", "Arena Kit")
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = listOf("All", "Base", "Gameplay", "Worlds")
+    val filtered = remember(selectedCategory) {
+        if (selectedCategory == "All") RobloxTemplatesCatalog.allTemplates
+        else RobloxTemplatesCatalog.allTemplates.filter { it.category == selectedCategory }
+    }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("New Roblox Experience") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Experience Name") },
-                    placeholder = { Text("e.g. Crystal Obby") },
-                    singleLine = true
-                )
-                Text("Template", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    templates.forEach { tpl ->
-                        val active = tpl == selectedTemplate
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = palette.bgElevated,
+            border = BorderStroke(1.dp, palette.borderSubtle),
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .heightIn(max = 360.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("New Roblox Experience", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+                        Text("All 16 official Roblox Studio templates with live 3D Play Preview", color = palette.textSecondary, fontSize = 11.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { name = it },
+                            placeholder = { Text("Experience name...", fontSize = 12.sp) },
+                            singleLine = true,
+                            modifier = Modifier.width(200.dp)
+                        )
+                        CrabbyPrimaryPill(
+                            text = "Create",
+                            icon = Icons.Rounded.Add,
+                            onClick = { onCreate(name.ifBlank { selectedTemplate }, selectedTemplate) }
+                        )
+                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                    }
+                }
+
+                // Category filter strip
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    categories.forEach { cat ->
+                        val active = cat == selectedCategory
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (active) palette.accentPrimary.copy(alpha = 0.24f) else palette.surfaceGlass,
+                            shape = RoundedCornerShape(50),
+                            color = if (active) palette.accentPrimary.copy(alpha = 0.28f) else palette.surfaceGlass,
                             border = BorderStroke(1.dp, if (active) palette.accentPrimary else palette.borderSubtle),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selectedTemplate = tpl }
+                            modifier = Modifier.clickable { selectedCategory = cat }
                         ) {
                             Text(
-                                text = tpl,
-                                color = if (active) palette.accentSoft else palette.textPrimary,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                cat,
+                                color = if (active) palette.textPrimary else palette.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
                         }
                     }
                 }
+
+                // Landscape 2-column scrollable template grid
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    filtered.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { tpl ->
+                                val active = tpl.id == selectedTemplate
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (active) Color(tpl.accentHex).copy(alpha = 0.22f) else palette.surfaceGlass,
+                                    border = BorderStroke(
+                                        if (active) 2.dp else 1.dp,
+                                        if (active) Color(tpl.accentHex) else palette.borderSubtle
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { selectedTemplate = tpl.id }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(Color(tpl.skyHex), Color(tpl.accentHex))
+                                                    )
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.ViewInAr, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(tpl.name, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(tpl.subtitle, color = palette.textSecondary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                            repeat(3 - rowItems.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onCreate(name, selectedTemplate) }) { Text("Create") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -339,8 +494,9 @@ private fun ActiveStudioWorkspace(
     var activeTool by remember { mutableStateOf(TransformTool.SELECT) }
     var axisLock by remember { mutableStateOf(AxisLock.FREE) }
     var snapGrid by remember { mutableFloatStateOf(0.5f) }
-    var showExplorerSheet by remember { mutableStateOf(false) }
-    var showPropertiesSheet by remember { mutableStateOf(false) }
+    var isPlayMode by remember { mutableStateOf(false) }
+    var showRightInspector by remember { mutableStateOf(true) }
+    var inspectorTab by remember { mutableIntStateOf(0) } // 0 = Explorer, 1 = Properties
     var showAddPartSheet by remember { mutableStateOf(false) }
     var showCompatInfo by remember { mutableStateOf(false) }
     var activeTerrainMat by remember { mutableStateOf(TerrainMaterial.Grass) }
@@ -350,192 +506,350 @@ private fun ActiveStudioWorkspace(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp)
-            .padding(top = 6.dp, bottom = 94.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        // Top Studio Header
+        // Compact Landscape Pro Studio Top Bar (zero overlap!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp),
+                .padding(bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = { viewModel.closeActiveProject() }, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Projects", tint = palette.textPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                IconButton(onClick = { viewModel.closeActiveProject() }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = "Projects", tint = palette.textPrimary, modifier = Modifier.size(18.dp))
                 }
-                Spacer(Modifier.width(4.dp))
                 Column {
-                    Text(project.name, style = MaterialTheme.typography.titleMedium, color = palette.textPrimary, maxLines = 1)
-                    Text("${project.objects.size} objs • ${project.scripts.size} scripts", fontSize = 11.sp, color = palette.textSecondary)
+                    Text(project.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${project.template} • ${project.objects.size} objs • ${project.scripts.size} scripts", fontSize = 10.sp, color = palette.textSecondary)
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { showCompatInfo = true }, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.Info, contentDescription = "Capabilities", tint = palette.textSecondary, modifier = Modifier.size(18.dp))
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.surfaceGlass,
-                    border = BorderStroke(1.dp, palette.borderSubtle),
-                    modifier = Modifier.clickable { viewModel.exportActiveProjectRbxlx(context) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.IosShare, contentDescription = "Export .rbxlx", tint = palette.textPrimary, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text(".rbxlx", color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF00F0FF).copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, Color(0xFF00F0FF).copy(alpha = 0.65f)),
-                    modifier = Modifier.clickable { viewModel.openForgeScreen(true) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Crabby Forge AI", tint = Color(0xFF00F0FF), modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("Forge", color = Color(0xFF00F0FF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.accentPrimary.copy(alpha = 0.28f),
-                    border = BorderStroke(1.dp, palette.accentPrimary),
-                    modifier = Modifier.clickable { viewModel.openPublishScreen(true) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Publish, contentDescription = "Publish to Roblox", tint = palette.accentSoft, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(3.dp))
-                        Text("Publish", color = palette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
 
-        // Studio Sub-Mode Switcher (3D Viewport | Script Editor | Terrain)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(palette.surfaceGlass)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            val modes = listOf(
-                Triple(0, "3D Viewport", Icons.Rounded.ViewInAr),
-                Triple(1, "Scripts", Icons.Rounded.Code),
-                Triple(2, "Terrain", Icons.Rounded.Landscape)
-            )
-            modes.forEach { (idx, label, icon) ->
-                val selected = state.studioSubMode == idx
+                Spacer(Modifier.width(6.dp))
+
+                // Mode Switcher Pills inline in landscape top bar
                 Row(
                     modifier = Modifier
-                        .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) palette.accentPrimary.copy(alpha = 0.26f) else Color.Transparent)
-                        .clickable { viewModel.setStudioSubMode(idx) }
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(palette.surfaceGlass)
+                        .padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Icon(icon, contentDescription = label, tint = if (selected) palette.accentSoft else palette.textMuted, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(label, color = if (selected) palette.textPrimary else palette.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    val modes = listOf(
+                        Triple(0, "3D", Icons.Rounded.ViewInAr),
+                        Triple(1, "Scripts", Icons.Rounded.Code),
+                        Triple(2, "Terrain", Icons.Rounded.Landscape)
+                    )
+                    modes.forEach { (idx, label, icon) ->
+                        val selected = state.studioSubMode == idx
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (selected) palette.accentPrimary.copy(alpha = 0.28f) else Color.Transparent)
+                                .clickable {
+                                    isPlayMode = false
+                                    viewModel.setStudioSubMode(idx)
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(icon, contentDescription = label, tint = if (selected) palette.accentSoft else palette.textMuted, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(label, color = if (selected) palette.textPrimary else palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
             }
-        }
 
-        Spacer(Modifier.height(8.dp))
-
-        when (state.studioSubMode) {
-            0 -> {
-                Viewport3DCanvas(
-                    objects = project.objects,
-                    terrain = project.terrain,
-                    selectedObjectId = state.selectedObjectId,
-                    activeTool = activeTool,
-                    axisLock = axisLock,
-                    snapGrid = snapGrid,
-                    onSelectObject = { viewModel.selectSceneObject(it) },
-                    onUpdateObject = { viewModel.updateSceneObject(it) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                )
-
-                Spacer(Modifier.height(8.dp))
-
-                if (activeTool != TransformTool.SELECT) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+            // Right Action Controls: Play/Stop, .rbxlx, Forge, Publish, Sidebar Toggle
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (state.studioSubMode == 0) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isPlayMode) Color(0xFFFF5252).copy(alpha = 0.24f) else Color(0xFF00E676).copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, if (isPlayMode) Color(0xFFFF5252) else Color(0xFF00E676)),
+                        modifier = Modifier.clickable { isPlayMode = !isPlayMode }
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            AxisLock.entries.forEach { axis ->
-                                val active = axisLock == axis
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (active) palette.accentPrimary.copy(alpha = 0.28f) else palette.surfaceGlass,
-                                    modifier = Modifier.clickable { axisLock = axis }
-                                ) {
-                                    Text(
-                                        text = axis.label,
-                                        color = if (active) palette.accentSoft else palette.textSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = palette.surfaceGlass,
-                            modifier = Modifier.clickable {
-                                snapGrid = when (snapGrid) {
-                                    0f -> 0.5f
-                                    0.5f -> 1f
-                                    else -> 0f
-                                }
-                            }
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Icon(
+                                if (isPlayMode) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlayMode) "Stop" else "Play",
+                                tint = if (isPlayMode) Color(0xFFFF5252) else Color(0xFF69F0AE),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(3.dp))
                             Text(
-                                text = if (snapGrid == 0f) "Snap: Off" else "Snap: ${snapGrid}st",
-                                color = palette.accentSoft,
+                                if (isPlayMode) "Stop" else "Play",
+                                color = if (isPlayMode) Color(0xFFFF8A80) else Color(0xFF69F0AE),
                                 fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
                 }
 
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = palette.surfaceGlass,
+                    border = BorderStroke(1.dp, palette.borderSubtle),
+                    modifier = Modifier.clickable { viewModel.exportActiveProjectRbxlx(context) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.IosShare, contentDescription = "Export .rbxlx", tint = palette.textPrimary, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text(".rbxlx", color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF00F0FF).copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, Color(0xFF00F0FF).copy(alpha = 0.65f)),
+                    modifier = Modifier.clickable { viewModel.openForgeScreen(true) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = "Crabby Forge AI", tint = Color(0xFF00F0FF), modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Forge", color = Color(0xFF00F0FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = palette.accentPrimary.copy(alpha = 0.28f),
+                    border = BorderStroke(1.dp, palette.accentPrimary),
+                    modifier = Modifier.clickable { viewModel.openPublishScreen(true) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Publish, contentDescription = "Publish to Roblox", tint = palette.accentSoft, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(3.dp))
+                        Text("Publish", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (state.studioSubMode == 0 && !isPlayMode) {
+                    IconButton(onClick = { showRightInspector = !showRightInspector }, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            Icons.Rounded.ViewSidebar,
+                            contentDescription = "Toggle Inspector",
+                            tint = if (showRightInspector) palette.accentSoft else palette.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = { showCompatInfo = true }, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Rounded.Info, contentDescription = "Info", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+
+        // Main Landscape Split Body
+        when (state.studioSubMode) {
+            0 -> {
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ToolChip("Orbit", Icons.Rounded.TouchApp, activeTool == TransformTool.SELECT) { activeTool = TransformTool.SELECT }
-                    ToolChip("Move", Icons.Rounded.OpenWith, activeTool == TransformTool.MOVE) { activeTool = TransformTool.MOVE }
-                    ToolChip("Rotate", Icons.Rounded.RotateRight, activeTool == TransformTool.ROTATE) { activeTool = TransformTool.ROTATE }
-                    ToolChip("Scale", Icons.Rounded.Transform, activeTool == TransformTool.SCALE) { activeTool = TransformTool.SCALE }
-                    ToolChip("Add", Icons.Rounded.Add, false) { showAddPartSheet = true }
-                    ToolChip("Explorer", Icons.Rounded.AccountTree, false) { showExplorerSheet = true }
-                    ToolChip("Props", Icons.Rounded.Tune, selectedObj != null) { showPropertiesSheet = true }
+                    // Left/Center: Widescreen 3D Viewport + Bottom Transform Strip
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Viewport3DCanvas(
+                            objects = project.objects,
+                            terrain = project.terrain,
+                            selectedObjectId = state.selectedObjectId,
+                            activeTool = activeTool,
+                            axisLock = axisLock,
+                            snapGrid = snapGrid,
+                            onSelectObject = {
+                                viewModel.selectSceneObject(it)
+                                if (it != null) inspectorTab = 1
+                            },
+                            onUpdateObject = { viewModel.updateSceneObject(it) },
+                            isPlayMode = isPlayMode,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        )
+
+                        if (!isPlayMode) {
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ToolChip("Orbit", Icons.Rounded.TouchApp, activeTool == TransformTool.SELECT) { activeTool = TransformTool.SELECT }
+                                ToolChip("Move", Icons.Rounded.OpenWith, activeTool == TransformTool.MOVE) { activeTool = TransformTool.MOVE }
+                                ToolChip("Rotate", Icons.Rounded.RotateRight, activeTool == TransformTool.ROTATE) { activeTool = TransformTool.ROTATE }
+                                ToolChip("Scale", Icons.Rounded.Transform, activeTool == TransformTool.SCALE) { activeTool = TransformTool.SCALE }
+                                ToolChip("Add Part", Icons.Rounded.Add, false) { showAddPartSheet = true }
+
+                                if (activeTool != TransformTool.SELECT) {
+                                    AxisLock.entries.forEach { axis ->
+                                        val active = axisLock == axis
+                                        Surface(
+                                            shape = RoundedCornerShape(9.dp),
+                                            color = if (active) palette.accentPrimary.copy(alpha = 0.28f) else palette.surfaceGlass,
+                                            modifier = Modifier.clickable { axisLock = axis }
+                                        ) {
+                                            Text(axis.label, color = if (active) palette.accentSoft else palette.textSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(9.dp),
+                                        color = palette.surfaceGlass,
+                                        modifier = Modifier.clickable {
+                                            snapGrid = when (snapGrid) {
+                                                0f -> 0.5f
+                                                0.5f -> 1f
+                                                else -> 0f
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            if (snapGrid == 0f) "Snap:Off" else "Snap:${snapGrid}st",
+                                            color = palette.accentSoft,
+                                            fontSize = 10.sp,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Right Side Panel: Docked Explorer & Properties Inspector (Landscape Pro Studio!)
+                    if (showRightInspector && !isPlayMode) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.surfaceGlass,
+                            border = BorderStroke(1.dp, palette.borderSubtle),
+                            modifier = Modifier
+                                .width(228.dp)
+                                .fillMaxHeight()
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                                // Inspector Tabs
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.bgDeep.copy(alpha = 0.6f))
+                                        .padding(3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    listOf(0 to "Explorer", 1 to "Properties").forEach { (idx, title) ->
+                                        val active = inspectorTab == idx
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (active) palette.accentPrimary.copy(alpha = 0.3f) else Color.Transparent)
+                                                .clickable { inspectorTab = idx }
+                                                .padding(vertical = 5.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(title, color = if (active) palette.textPrimary else palette.textMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(6.dp))
+
+                                if (inspectorTab == 0) {
+                                    // Explorer Tree
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .verticalScroll(rememberScrollState()),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text("Workspace (${project.objects.size})", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        project.objects.forEach { obj ->
+                                            val isSel = obj.id == state.selectedObjectId
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (isSel) palette.accentPrimary.copy(alpha = 0.26f) else Color.Transparent)
+                                                    .clickable {
+                                                        viewModel.selectSceneObject(obj.id)
+                                                        inspectorTab = 1
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                                    if (obj.parentId != null) Spacer(Modifier.width(10.dp))
+                                                    Icon(
+                                                        if (obj.className.isContainer) Icons.Rounded.Folder else Icons.Rounded.ViewInAr,
+                                                        contentDescription = null,
+                                                        tint = Color(obj.colorHex),
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Text(obj.name, color = palette.textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                }
+                                                IconButton(onClick = { viewModel.deleteSceneObject(obj.id) }, modifier = Modifier.size(22.dp)) {
+                                                    Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = palette.coralHighlight, modifier = Modifier.size(13.dp))
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text("Scripts (${project.scripts.size})", color = palette.mintSuccess, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        project.scripts.forEach { script ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        viewModel.openScriptTab(script.id)
+                                                        viewModel.setStudioSubMode(1)
+                                                    }
+                                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(Icons.Rounded.Code, contentDescription = null, tint = palette.mintSuccess, modifier = Modifier.size(14.dp))
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(script.name, color = palette.textPrimary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    // Properties Panel
+                                    if (selectedObj == null) {
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                            Text("Tap any 3D part to inspect & edit properties.", color = palette.textMuted, fontSize = 11.sp)
+                                        }
+                                    } else {
+                                        PropertiesInspectorInline(
+                                            obj = selectedObj,
+                                            onUpdate = { viewModel.updateSceneObject(it) },
+                                            onDuplicate = { viewModel.duplicateSelectedObject() },
+                                            onDelete = { viewModel.deleteSceneObject(selectedObj.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -555,70 +869,74 @@ private fun ActiveStudioWorkspace(
             }
 
             2 -> {
-                Viewport3DCanvas(
-                    objects = project.objects,
-                    terrain = project.terrain,
-                    selectedObjectId = null,
-                    activeTool = TransformTool.SELECT,
-                    axisLock = AxisLock.FREE,
-                    snapGrid = 0f,
-                    onSelectObject = {},
-                    onUpdateObject = {},
+                Row(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                CrabbyGlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Text("Terrain Brush (Sculpt 3D heightmap)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
-                    Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        TerrainMaterial.entries.forEach { mat ->
-                            val active = activeTerrainMat == mat
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (active) Color(mat.colorHex).copy(alpha = 0.35f) else palette.bgElevated,
-                                border = BorderStroke(1.dp, if (active) Color(mat.colorHex) else palette.borderSubtle),
-                                modifier = Modifier.clickable { activeTerrainMat = mat }
-                            ) {
-                                Text(
-                                    text = mat.label,
-                                    color = palette.textPrimary,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CrabbyPrimaryPill(
-                            text = "Raise Center Hill",
-                            onClick = {
-                                for (gx in -1..1) for (gz in -1..1) {
-                                    val boost = if (gx == 0 && gz == 0) 2.0f else 1.0f
-                                    viewModel.sculptTerrain(gx, gz, boost, activeTerrainMat)
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = palette.bgElevated,
-                            border = BorderStroke(1.dp, palette.borderSubtle),
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    for (gx in -3..3) for (gz in -3..3) {
-                                        viewModel.sculptTerrain(gx, gz, 0f, activeTerrainMat, flatten = true)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Viewport3DCanvas(
+                        objects = project.objects,
+                        terrain = project.terrain,
+                        selectedObjectId = null,
+                        activeTool = TransformTool.SELECT,
+                        axisLock = AxisLock.FREE,
+                        snapGrid = 0f,
+                        onSelectObject = {},
+                        onUpdateObject = {},
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                    CrabbyGlassCard(modifier = Modifier.width(230.dp).fillMaxHeight()) {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Terrain Sculpt", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+                            Text("Material", color = palette.textSecondary, fontSize = 11.sp)
+                            TerrainMaterial.entries.chunked(2).forEach { pair ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    pair.forEach { mat ->
+                                        val active = activeTerrainMat == mat
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (active) Color(mat.colorHex).copy(alpha = 0.35f) else palette.bgElevated,
+                                            border = BorderStroke(1.dp, if (active) Color(mat.colorHex) else palette.borderSubtle),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { activeTerrainMat = mat }
+                                        ) {
+                                            Text(mat.label, color = palette.textPrimary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
+                                        }
                                     }
                                 }
-                        ) {
-                            Box(modifier = Modifier.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                                Text("Flatten All", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            CrabbyPrimaryPill(
+                                text = "Raise Center Hill",
+                                onClick = {
+                                    for (gx in -1..1) for (gz in -1..1) {
+                                        val boost = if (gx == 0 && gz == 0) 2.0f else 1.0f
+                                        viewModel.sculptTerrain(gx, gz, boost, activeTerrainMat)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = palette.bgElevated,
+                                border = BorderStroke(1.dp, palette.borderSubtle),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        for (gx in -4..4) for (gz in -4..4) {
+                                            viewModel.sculptTerrain(gx, gz, 0f, activeTerrainMat, flatten = true)
+                                        }
+                                    }
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text("Flatten All", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                }
                             }
                         }
                     }
@@ -645,132 +963,37 @@ private fun ActiveStudioWorkspace(
                     SceneClassName.Model,
                     SceneClassName.Folder
                 )
-                insertables.forEach { cls ->
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = palette.surfaceGlass,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    insertables.forEach { cls ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.surfaceGlass,
+                            border = BorderStroke(1.dp, palette.borderSubtle),
+                            modifier = Modifier.clickable {
                                 viewModel.addSceneObject(cls)
                                 showAddPartSheet = false
                             }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                if (cls.isContainer) Icons.Rounded.Folder else Icons.Rounded.ViewInAr,
-                                contentDescription = null,
-                                tint = palette.accentSoft
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(cls.displayName, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    if (cls.isContainer) Icons.Rounded.Folder else Icons.Rounded.ViewInAr,
+                                    contentDescription = null,
+                                    tint = palette.accentSoft,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(cls.displayName, color = palette.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                            }
                         }
                     }
                 }
                 Spacer(Modifier.height(18.dp))
-            }
-        }
-    }
-
-    if (showExplorerSheet) {
-        ModalBottomSheet(onDismissRequest = { showExplorerSheet = false }, containerColor = palette.bgElevated) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Object Explorer", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
-                Text("Workspace (${project.objects.size})", style = MaterialTheme.typography.labelMedium, color = palette.accentSoft)
-                project.objects.forEach { obj ->
-                    val isSel = obj.id == state.selectedObjectId
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSel) palette.accentPrimary.copy(alpha = 0.24f) else palette.surfaceGlass,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.selectSceneObject(obj.id)
-                                showExplorerSheet = false
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (obj.parentId != null) Spacer(Modifier.width(16.dp))
-                                Icon(
-                                    if (obj.className.isContainer) Icons.Rounded.Folder else Icons.Rounded.ViewInAr,
-                                    contentDescription = null,
-                                    tint = Color(obj.colorHex),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    Text(obj.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(obj.className.displayName, color = palette.textMuted, fontSize = 11.sp)
-                                }
-                            }
-                            IconButton(onClick = { viewModel.deleteSceneObject(obj.id) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = palette.coralHighlight, modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("Scripts (${project.scripts.size})", style = MaterialTheme.typography.labelMedium, color = palette.accentSoft)
-                project.scripts.forEach { script ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = palette.surfaceGlass,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                viewModel.openScriptTab(script.id)
-                                viewModel.setStudioSubMode(1)
-                                showExplorerSheet = false
-                            }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Rounded.Code, contentDescription = null, tint = palette.mintSuccess, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Column {
-                                Text(script.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${script.type.label} • ${script.serviceRoot}", color = palette.textMuted, fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(22.dp))
-            }
-        }
-    }
-
-    if (showPropertiesSheet) {
-        ModalBottomSheet(onDismissRequest = { showPropertiesSheet = false }, containerColor = palette.bgElevated) {
-            if (selectedObj == null) {
-                Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Tap a 3D object in the viewport or Explorer to inspect its properties.", color = palette.textSecondary)
-                }
-            } else {
-                PropertiesInspectorSheet(
-                    obj = selectedObj,
-                    onUpdate = { viewModel.updateSceneObject(it) },
-                    onDuplicate = { viewModel.duplicateSelectedObject() },
-                    onDelete = {
-                        viewModel.deleteSceneObject(selectedObj.id)
-                        showPropertiesSheet = false
-                    }
-                )
             }
         }
     }
@@ -781,7 +1004,7 @@ private fun ActiveStudioWorkspace(
             title = { Text("Crabby Native vs. Roblox Studio") },
             text = {
                 Text(
-                    "Native in Crabby:\n• Interactive 3D Viewport, Parts, Models, Folders & Terrain Sculpting\n• Crabby Forge AI: Free on-device 3D Model Maker & High-Tech Forge GUI\n• Luau Script Editor with syntax highlighting, autocomplete & linter\n• Genuine .rbxlx / .rbxmx XML import & export\n• Direct publishing & Experience metadata editing via official Roblox Open Cloud APIs\n• Background MCP Server for Claude, Gemini & ChatGPT\n\nRequires Roblox Studio Desktop:\n• Live local Roblox physics/server playtest engine",
+                    "Native in Crabby:\n• All 16 Roblox Studio Templates with live In-Game Playtest Preview\n• Landscape 3D Viewport with Roblox Skybox, Explorer & Properties\n• Luau Script Editor, Crabby Forge AI & GFX Studio\n• Genuine .rbxlx / .rbxmx XML export & Roblox Open Cloud publishing\n\nFull multiplayer physics & Luau server runtime run when published to Roblox.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -801,51 +1024,51 @@ private fun ToolChip(
 ) {
     val palette = LocalCrabbyPalette.current
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(11.dp),
         color = if (selected) palette.accentPrimary.copy(alpha = 0.28f) else palette.surfaceGlass,
         border = BorderStroke(1.dp, if (selected) palette.accentPrimary else palette.borderSubtle),
         modifier = Modifier.clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = label, tint = if (selected) palette.accentSoft else palette.textSecondary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, color = if (selected) palette.textPrimary else palette.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Icon(icon, contentDescription = label, tint = if (selected) palette.accentSoft else palette.textSecondary, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, color = if (selected) palette.textPrimary else palette.textSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
-private fun PropertiesInspectorSheet(
+private fun PropertiesInspectorInline(
     obj: SceneObject,
     onUpdate: (SceneObject) -> Unit,
     onDuplicate: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalCrabbyPalette.current
-    val swatches = listOf(0xFF9B6BFFL, 0xFFCDB4FFL, 0xFFFF7AA2L, 0xFF5EE8B7L, 0xFFFFC266L, 0xFF6B9BFFL, 0xFF28213DL, 0xFFF5F2FCL)
+    val swatches = listOf(0xFFA3A2A5L, 0xFF4CAF50L, 0xFF00E5FFL, 0xFFFF5252L, 0xFFFFD54FL, 0xFF9B6BFFL, 0xFF37474FL, 0xFFFAFAFAL)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Properties • ${obj.className.displayName}", style = MaterialTheme.typography.titleLarge, color = palette.textPrimary)
+            Text(obj.className.displayName, color = palette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Row {
-                IconButton(onClick = onDuplicate) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate", tint = palette.accentSoft)
+                IconButton(onClick = onDuplicate, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate", tint = palette.accentSoft, modifier = Modifier.size(15.dp))
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = palette.coralHighlight)
+                IconButton(onClick = onDelete, modifier = Modifier.size(26.dp)) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = palette.coralHighlight, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -853,22 +1076,22 @@ private fun PropertiesInspectorSheet(
         OutlinedTextField(
             value = obj.name,
             onValueChange = { onUpdate(obj.copy(name = it)) },
-            label = { Text("Name") },
+            label = { Text("Name", fontSize = 10.sp) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
 
         if (!obj.className.isContainer) {
-            Text("Color", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Color", color = palette.textSecondary, fontSize = 10.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 swatches.forEach { hex ->
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(Color(hex))
                             .border(
-                                width = if (obj.colorHex == hex) 2.5.dp else 1.dp,
+                                width = if (obj.colorHex == hex) 2.dp else 1.dp,
                                 color = if (obj.colorHex == hex) Color.White else palette.borderSubtle,
                                 shape = CircleShape
                             )
@@ -877,34 +1100,33 @@ private fun PropertiesInspectorSheet(
                 }
             }
 
-            Text("Material", style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
+            Text("Material", color = palette.textSecondary, fontSize = 10.sp)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 PartMaterial.entries.forEach { mat ->
                     val sel = obj.material == mat
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (sel) palette.accentPrimary.copy(alpha = 0.28f) else palette.surfaceGlass,
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (sel) palette.accentPrimary.copy(alpha = 0.28f) else palette.bgElevated,
                         modifier = Modifier.clickable { onUpdate(obj.copy(material = mat)) }
                     ) {
-                        Text(mat.label, color = if (sel) palette.accentSoft else palette.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        Text(mat.label, color = if (sel) palette.accentSoft else palette.textSecondary, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp))
                     }
                 }
             }
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Anchored", color = palette.textPrimary)
+                Text("Anchored", color = palette.textPrimary, fontSize = 11.sp)
                 Switch(checked = obj.anchored, onCheckedChange = { onUpdate(obj.copy(anchored = it)) })
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("CanCollide", color = palette.textPrimary)
+                Text("CanCollide", color = palette.textPrimary, fontSize = 11.sp)
                 Switch(checked = obj.canCollide, onCheckedChange = { onUpdate(obj.copy(canCollide = it)) })
             }
-
             Column {
-                Text("Transparency: ${"%.2f".format(obj.transparency)}", color = palette.textSecondary, fontSize = 12.sp)
+                Text("Transparency: ${"%.2f".format(obj.transparency)}", color = palette.textSecondary, fontSize = 10.sp)
                 Slider(
                     value = obj.transparency,
                     onValueChange = { onUpdate(obj.copy(transparency = it)) },
@@ -912,6 +1134,5 @@ private fun PropertiesInspectorSheet(
                 )
             }
         }
-        Spacer(Modifier.height(22.dp))
     }
 }
