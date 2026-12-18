@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.crabby.studio.data.ai.CrabbyAiService
 import com.crabby.studio.data.ai.Forged3DModel
 import com.crabby.studio.data.ai.ForgedGuiDesign
+import com.crabby.studio.data.auth.QuickLoginPollStatus
 import com.crabby.studio.data.auth.QuickSignInCodeResult
 import com.crabby.studio.data.auth.RobloxAuthManager
 import com.crabby.studio.data.mcp.CrabbyMcpRuntime
@@ -42,6 +43,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -63,6 +66,7 @@ data class CrabbyUiState(
     val settings: AppSettings = AppSettings(),
     val session: RobloxUserSession = RobloxUserSession(),
     val quickSignInCode: QuickSignInCodeResult? = null,
+    val quickSignInStatus: String? = null,
     val authLoading: Boolean = false,
     val authError: String? = null,
     val chatSessions: List<ChatSession> = emptyList(),
@@ -103,6 +107,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
     val authManager = RobloxAuthManager()
     private val aiService = CrabbyAiService()
     private val openCloud = RobloxOpenCloudService()
+    private var quickLoginPollJob: Job? = null
 
     private val _uiState = MutableStateFlow(CrabbyUiState())
     val uiState: StateFlow<CrabbyUiState> = _uiState.asStateFlow()
@@ -653,22 +658,159 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun generateQuickSignInCode() {
+    fun generateQuickSignInCode(context: Context? = null) {
+        quickLoginPollJob?.cancel()
         viewModelScope.launch {
-            _uiState.update { it.copy(authLoading = true, authError = null) }
+            _uiState.update { it.copy(authLoading = true, authError = null, quickSignInStatus = "Requesting code from Roblox...") }
             val res = authManager.requestQuickSignInCode()
             if (res.isSuccess) {
+                val quick = res.getOrThrow()
+                if (context != null) {
+                    authManager.copyCodeAndOpenBrowser(context, quick.code, quick.confirmUrl)
+                }
                 _uiState.update {
                     it.copy(
                         authLoading = false,
-                        quickSignInCode = res.getOrThrow()
+                        quickSignInCode = quick,
+                        quickSignInStatus = "Code ${quick.code} copied! Paste it in your browser & tap Confirm.",
+                        statusBanner = "Copied ${quick.code} & opened Roblox Quick Sign-In!"
+                    )
+                }
+                startQuickSignInPolling(quick)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        authLoading = false,
+                        quickSignInStatus = null,
+                        authError = res.exceptionOrNull()?.message ?: "Could not request Quick Sign-In code from Roblox."
+                    )
+                }
+            }
+        }
+    }
+
+    fun copyQuickCodeAndOpen(context: Context) {
+        val quick = _uiState.value.quickSignInCode ?: return
+        authManager.copyCodeAndOpenBrowser(context, quick.code, quick.confirmUrl)
+        _uiState.update {
+            it.copy(statusBanner = "Copied ${quick.code} to clipboard & opened Roblox!")
+        }
+    }
+
+    fun cancelQuickSignIn() {
+        quickLoginPollJob?.cancel()
+        quickLoginPollJob = null
+        _uiState.update { it.copy(quickSignInCode = null, quickSignInStatus = null, authLoading = false) }
+    }
+
+    private fun startQuickSignInPolling(quick: QuickSignInCodeResult) {
+        quickLoginPollJob?.cancel()
+        quickLoginPollJob = viewModelScope.launch {
+            var transientFailures = 0
+            while (true) {
+                delay(2000L)
+                val poll = authManager.checkQuickSignInStatus(quick.code, quick.privateKey)
+                if (poll.isFailure) {
+                    val msg = poll.exceptionOrNull()?.message.orEmpty()
+                    if (transientFailures < 6 && !msg.contains("extra verification", ignoreCase = true)) {
+                        transientFailures++
+                        continue
+                    }
+                    _uiState.update {
+                        it.copy(
+                            quickSignInCode = null,
+                            quickSignInStatus = null,
+                            authError = msg.ifBlank { "Quick Sign-In polling stopped." }
+                        )
+                    }
+                    return@launch
+                }
+                transientFailures = 0
+                when (val status = poll.getOrThrow()) {
+                    is QuickLoginPollStatus.Created -> {
+                        // Still waiting for user to paste the code on roblox.com
+                    }
+                    is QuickLoginPollStatus.UserLinked -> {
+                        val acct = status.accountName?.let { "@$it" } ?: "your Roblox account"
+                        _uiState.update {
+                            it.copy(quickSignInStatus = "Linked to $acct — tap Confirm in your browser!")
+                        }
+                    }
+                    is QuickLoginPollStatus.Validated -> {
+                        _uiState.update { it.copy(quickSignInStatus = "Confirmed! Finishing Roblox sign-in...") }
+                        val loginRes = authManager.finishQuickSignIn(quick.code, quick.privateKey)
+                        if (loginRes.isSuccess) {
+                            val session = loginRes.getOrThrow()
+                            repo.saveSession(session)
+                            _uiState.update {
+                                it.copy(
+                                    session = session,
+                                    quickSignInCode = null,
+                                    quickSignInStatus = null,
+                                    authError = null,
+                                    showAuthScreen = false,
+                                    statusBanner = "Signed in to Roblox as @${session.username}!"
+                                )
+                            }
+                        } else {
+                            _uiState.update {
+                                it.copy(
+                                    quickSignInCode = null,
+                                    quickSignInStatus = null,
+                                    authError = loginRes.exceptionOrNull()?.message ?: "Failed to complete Roblox login."
+                                )
+                            }
+                        }
+                        return@launch
+                    }
+                    is QuickLoginPollStatus.Cancelled -> {
+                        _uiState.update {
+                            it.copy(
+                                quickSignInCode = null,
+                                quickSignInStatus = null,
+                                authError = "Quick Sign-In was cancelled in the browser."
+                            )
+                        }
+                        return@launch
+                    }
+                    is QuickLoginPollStatus.Expired -> {
+                        _uiState.update {
+                            it.copy(
+                                quickSignInCode = null,
+                                quickSignInStatus = null,
+                                authError = "Quick Sign-In code expired. Tap Generate to get a fresh code."
+                            )
+                        }
+                        return@launch
+                    }
+                }
+            }
+        }
+    }
+
+    fun signInWithRobloxCookie(rawCookie: String) {
+        quickLoginPollJob?.cancel()
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true, authError = null) }
+            val res = authManager.verifyCookieAndFetchUser(rawCookie)
+            if (res.isSuccess) {
+                val session = res.getOrThrow()
+                repo.saveSession(session)
+                _uiState.update {
+                    it.copy(
+                        session = session,
+                        authLoading = false,
+                        quickSignInCode = null,
+                        quickSignInStatus = null,
+                        showAuthScreen = false,
+                        statusBanner = "Signed in to Roblox as @${session.username}!"
                     )
                 }
             } else {
                 _uiState.update {
                     it.copy(
                         authLoading = false,
-                        authError = "Could not request Quick Sign-In code from Roblox (${res.exceptionOrNull()?.message}). Check network or use Roblox OAuth 2.0."
+                        authError = res.exceptionOrNull()?.message ?: "Invalid .ROBLOSECURITY cookie."
                     )
                 }
             }
@@ -676,12 +818,14 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun logout() {
+        quickLoginPollJob?.cancel()
         val empty = RobloxUserSession()
         repo.saveSession(empty)
         _uiState.update {
             it.copy(
                 session = empty,
                 quickSignInCode = null,
+                quickSignInStatus = null,
                 statusBanner = "Signed out of Crabby"
             )
         }
@@ -721,7 +865,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         viewModelScope.launch {
-            val cookie = _uiState.value.session.accessToken.takeIf { it.isNotBlank() }
+            val cookie = _uiState.value.session.takeIf { it.authMethod == AuthMethod.ROBLOX_QUICK_SIGN_IN }?.accessToken?.takeIf { it.isNotBlank() }
             val result = RobloxTemplateService.downloadAndParseTemplate(
                 context = appContext,
                 template = template,
@@ -751,6 +895,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                     selectedObjectId = if (openImmediately) null else it.selectedObjectId,
                     openScriptIds = if (openImmediately) proj.scripts.take(1).map { s -> s.id } else it.openScriptIds,
                     activeScriptId = if (openImmediately) proj.scripts.firstOrNull()?.id else it.activeScriptId,
+                    currentTab = if (openImmediately) MainTab.STUDIO else it.currentTab,
                     studioSubMode = if (openImmediately) 0 else it.studioSubMode,
                     loadingTemplatePlaceId = null,
                     storageBytes = repo.calculateStorageBytes(),
