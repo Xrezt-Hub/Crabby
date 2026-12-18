@@ -47,11 +47,11 @@ import com.crabby.studio.ui.components.CrabbyPrimaryPill
 import com.crabby.studio.ui.components.MainTab
 import com.crabby.studio.ui.screens.AiAssistantScreen
 import com.crabby.studio.ui.screens.AuthScreen
-import com.crabby.studio.ui.screens.CrabbyForgeScreen
 import com.crabby.studio.ui.screens.HomeScreen
 import com.crabby.studio.ui.screens.LearnScreen
 import com.crabby.studio.ui.screens.MarketplaceScreen
 import com.crabby.studio.ui.screens.McpConnectorsScreen
+import com.crabby.studio.ui.screens.CrabbyForgeScreen
 import com.crabby.studio.ui.screens.RobloxPublishScreen
 import com.crabby.studio.ui.screens.SettingsScreen
 import com.crabby.studio.ui.screens.StudioScreen
@@ -174,12 +174,15 @@ private fun CrabbyAppRoot(state: CrabbyUiState, viewModel: CrabbyViewModel) {
                     MainTab.LEARN -> LearnScreen(state = state, viewModel = viewModel)
                 }
 
-                CrabbyFloatingNavBar(
-                    currentTab = state.currentTab,
-                    hapticsEnabled = state.settings.hapticFeedback,
-                    onSelectTab = { viewModel.selectTab(it) },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                val inActiveStudio = state.currentTab == MainTab.STUDIO && state.activeProject != null
+                if (!inActiveStudio) {
+                    CrabbyFloatingNavBar(
+                        currentTab = state.currentTab,
+                        hapticsEnabled = state.settings.hapticFeedback,
+                        onSelectTab = { viewModel.selectTab(it) },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
             }
         }
 
@@ -189,8 +192,8 @@ private fun CrabbyAppRoot(state: CrabbyUiState, viewModel: CrabbyViewModel) {
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp, start = 20.dp, end = 20.dp)
+                .align(Alignment.BottomEnd)
+                .padding(bottom = 14.dp, end = 16.dp)
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
