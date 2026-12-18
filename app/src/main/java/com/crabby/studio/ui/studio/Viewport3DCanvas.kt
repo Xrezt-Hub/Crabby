@@ -103,6 +103,22 @@ fun Viewport3DCanvas(
 
     // In-Game Playtest R6 Avatar State
     val spawnObj = remember(objects) { objects.firstOrNull { it.className == SceneClassName.SpawnLocation } }
+
+    // Auto-frame camera onto SpawnLocation or scene/terrain center whenever a new template/project loads
+    val sceneKey = remember(objects) { objects.firstOrNull()?.id }
+    LaunchedEffect(sceneKey) {
+        val focus = objects.firstOrNull { it.className == SceneClassName.SpawnLocation }
+            ?: objects.firstOrNull { !it.className.isContainer && !it.name.startsWith("Terrain_") && it.size.x < 180f }
+            ?: objects.firstOrNull { !it.className.isContainer }
+        if (focus != null) {
+            targetX = focus.position.x
+            targetY = focus.position.y + focus.size.y * 0.5f + 1.5f
+            targetZ = focus.position.z
+            camYaw = 0.68f
+            camPitch = 0.36f
+            camDist = if (focus.name.startsWith("Terrain_")) 48f else 28f
+        }
+    }
     var playerX by remember(isPlayMode) { mutableFloatStateOf(spawnObj?.position?.x ?: 0f) }
     var playerY by remember(isPlayMode) { mutableFloatStateOf((spawnObj?.let { it.position.y + it.size.y / 2f } ?: 0.5f)) }
     var playerZ by remember(isPlayMode) { mutableFloatStateOf(spawnObj?.position?.z ?: 0f) }
@@ -196,7 +212,7 @@ fun Viewport3DCanvas(
             .pointerInput(selectedObj, activeTool, axisLock, snapGrid, isPlayMode) {
                 detectTransformGestures { _, pan, zoom, _ ->
                     if (zoom != 1f) {
-                        camDist = (camDist / zoom).coerceIn(6f, 140f)
+                        camDist = (camDist / zoom).coerceIn(6f, 420f)
                     }
                     if (!isPlayMode && selectedObj != null && activeTool != TransformTool.SELECT && !selectedObj.className.isContainer) {
                         val sens = 0.042f * (camDist / 26f)
