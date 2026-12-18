@@ -86,6 +86,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.crabby.studio.CrabbyUiState
 import com.crabby.studio.CrabbyViewModel
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.crabby.studio.data.roblox.OfficialRobloxTemplate
+import com.crabby.studio.data.roblox.RobloxTemplateKind
+import com.crabby.studio.data.roblox.RobloxTemplateService
 import com.crabby.studio.data.catalog.RobloxTemplatesCatalog
 import com.crabby.studio.data.model.CrabbyProject
 import com.crabby.studio.data.model.PartMaterial
@@ -183,28 +191,33 @@ private fun ProjectManagerView(
         }
 
         item {
-            Text("Roblox Studio Templates", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
+            Text("Official Roblox Studio Templates (Live CDN)", style = MaterialTheme.typography.titleMedium, color = palette.textPrimary)
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                RobloxTemplatesCatalog.allTemplates.forEach { tpl ->
+                state.officialTemplates.forEach { tpl ->
+                    val iconPath = state.templateIconPaths[tpl.universeId]
+                    val bitmap = remember(iconPath) {
+                        iconPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+                    }
+                    val isLoading = state.loadingTemplatePlaceId == tpl.placeId
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = palette.bgElevated,
-                        border = BorderStroke(1.dp, palette.borderSubtle),
+                        border = BorderStroke(1.dp, if (isLoading) palette.accentPrimary else palette.borderSubtle),
                         modifier = Modifier
-                            .width(164.dp)
-                            .clickable {
-                                viewModel.createProject(tpl.name, tpl.id, openImmediately = true)
+                            .width(156.dp)
+                            .clickable(enabled = state.loadingTemplatePlaceId == null) {
+                                viewModel.createProjectFromOfficialTemplate(tpl, openImmediately = true)
                             }
                     ) {
-                        Column(modifier = Modifier.padding(8.dp)) {
+                        Column(modifier = Modifier.padding(7.dp)) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp)
+                                    .height(78.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(
                                         Brush.linearGradient(
@@ -213,21 +226,43 @@ private fun ProjectManagerView(
                                     ),
                                 contentAlignment = Alignment.BottomStart
                             ) {
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap,
+                                        contentDescription = tpl.name,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
                                 Text(
-                                    tpl.category.uppercase(),
+                                    tpl.kind.tabLabel.uppercase(),
                                     color = Color.White,
-                                    fontSize = 9.sp,
+                                    fontSize = 8.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier
-                                        .padding(5.dp)
+                                        .padding(4.dp)
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(palette.bgDeep.copy(alpha = 0.72f))
+                                        .background(palette.bgDeep.copy(alpha = 0.78f))
                                         .padding(horizontal = 5.dp, vertical = 1.dp)
                                 )
+                                if (isLoading) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(palette.bgDeep.copy(alpha = 0.65f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = palette.accentPrimary,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(tpl.name, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(tpl.subtitle, color = palette.textSecondary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                            Spacer(Modifier.height(5.dp))
+                            Text(tpl.name, color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Place #${tpl.placeId}", color = palette.textMuted, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -318,6 +353,12 @@ private fun ProjectManagerView(
             onCreate = { name, template ->
                 viewModel.createProject(name, template, openImmediately = true)
                 showCreateDialog = false
+            },
+            officialTemplates = state.officialTemplates,
+            iconPaths = state.templateIconPaths,
+            onCreateOfficial = { name, tpl ->
+                viewModel.createProjectFromOfficialTemplate(tpl, customName = name, openImmediately = true)
+                showCreateDialog = false
             }
         )
     }
@@ -351,16 +392,19 @@ private fun ProjectManagerView(
 @Composable
 fun CreateProjectDialog(
     onDismiss: () -> Unit,
-    onCreate: (String, String) -> Unit
+    onCreate: (String, String) -> Unit,
+    officialTemplates: List<OfficialRobloxTemplate> = RobloxTemplateService.measuredOfficialTemplates,
+    iconPaths: Map<Long, String> = emptyMap(),
+    onCreateOfficial: ((String, OfficialRobloxTemplate) -> Unit)? = null
 ) {
     val palette = LocalCrabbyPalette.current
     var name by remember { mutableStateOf("") }
-    var selectedTemplate by remember { mutableStateOf("Baseplate") }
+    var selectedTpl by remember(officialTemplates) { mutableStateOf(officialTemplates.first()) }
     var selectedCategory by remember { mutableStateOf("All") }
-    val categories = listOf("All", "Base", "Gameplay", "Worlds")
-    val filtered = remember(selectedCategory) {
-        if (selectedCategory == "All") RobloxTemplatesCatalog.allTemplates
-        else RobloxTemplatesCatalog.allTemplates.filter { it.category == selectedCategory }
+    val categories = listOf("All", "Blank", "Gameplay", "Themed")
+    val filtered = remember(selectedCategory, officialTemplates) {
+        if (selectedCategory == "All") officialTemplates
+        else officialTemplates.filter { it.kind.tabLabel == selectedCategory }
     }
 
     Dialog(
@@ -401,7 +445,7 @@ fun CreateProjectDialog(
                         CrabbyPrimaryPill(
                             text = "Create",
                             icon = Icons.Rounded.Add,
-                            onClick = { onCreate(name.ifBlank { selectedTemplate }, selectedTemplate) }
+                            onClick = { if (onCreateOfficial != null) onCreateOfficial(name.ifBlank { selectedTpl.name }, selectedTpl) else onCreate(name.ifBlank { selectedTpl.name }, selectedTpl.localFallbackId) }
                         )
                         TextButton(onClick = onDismiss) { Text("Cancel") }
                     }
@@ -439,7 +483,11 @@ fun CreateProjectDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowItems.forEach { tpl ->
-                                val active = tpl.id == selectedTemplate
+                                val active = tpl.placeId == selectedTpl.placeId
+                                val iconPath = iconPaths[tpl.universeId]
+                                val bitmap = remember(iconPath) {
+                                    iconPath?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() }
+                                }
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (active) palette.accentGlow else palette.surfaceGlass,
@@ -449,16 +497,16 @@ fun CreateProjectDialog(
                                     ),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { selectedTemplate = tpl.id }
+                                        .clickable { selectedTpl = tpl }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(8.dp),
+                                        modifier = Modifier.padding(6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(30.dp)
+                                                .size(34.dp)
                                                 .clip(RoundedCornerShape(6.dp))
                                                 .background(
                                                     Brush.linearGradient(
@@ -467,11 +515,20 @@ fun CreateProjectDialog(
                                                 ),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Rounded.ViewInAr, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            if (bitmap != null) {
+                                                Image(
+                                                    bitmap = bitmap,
+                                                    contentDescription = tpl.name,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier.fillMaxSize()
+                                                )
+                                            } else {
+                                                Icon(Icons.Rounded.ViewInAr, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                            }
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(tpl.name, color = palette.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(tpl.subtitle, color = palette.textSecondary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${tpl.kind.tabLabel} • #${tpl.placeId}", color = palette.textSecondary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         }
                                     }
                                 }
@@ -487,8 +544,8 @@ fun CreateProjectDialog(
 
 /**
  * Rustudio-inspired Pro Landscape Roblox Studio IDE Workspace:
- * - Compact Menu & Mode Bar
- * - Pro Studio Ribbon Toolbar with Transform, Insert, Surface & Lighting tools
+ * - Compact Menu & Mode Bar (#272930)
+ * - Pro Studio Ribbon Toolbar (#202227) with Transform, Insert, Surface & Lighting tools
  * - Edge-to-edge OpenGL ES 2.0 3D Viewport with 3D gizmos & ViewCube
  * - Docked Right Inspector (Explorer service tree / Properties with XYZ steppers / Output / Terrain)
  */
@@ -519,7 +576,7 @@ private fun ActiveStudioWorkspace(
             .fillMaxSize()
             .background(palette.bgDeep)
     ) {
-        // ── ROW 1: TOP MENU & MODE BAR ───────────────────────────────────────────
+        // ── ROW 1: RUSTUDIO TOP MENU & MODE BAR (#272930) ────────────────────────
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -549,7 +606,7 @@ private fun ActiveStudioWorkspace(
 
                 Spacer(Modifier.width(6.dp))
 
-                // Ribbon Tabs (Home/3D | Terrain | Scripts)
+                // Rustudio Ribbon Tabs (Home/3D | Scripts | Terrain)
                 listOf(
                     Triple(0, "Home", Icons.Rounded.ViewInAr),
                     Triple(2, "Terrain", Icons.Rounded.Landscape),
@@ -638,7 +695,7 @@ private fun ActiveStudioWorkspace(
             }
         }
 
-        // ── ROW 2: COMPACT RIBBON TOOLBAR ────────────────────────────────────────
+        // ── ROW 2: RUSTUDIO COMPACT RIBBON TOOLBAR (#202227) ─────────────────────
         if (state.studioSubMode != 1 && !isPlayMode) {
             Row(
                 modifier = Modifier
@@ -785,7 +842,7 @@ private fun ActiveStudioWorkspace(
                                 .fillMaxHeight()
                         ) {
                             if (state.studioSubMode == 2) {
-                                // Compact Non-Clipping Terrain Editor
+                                // Compact Non-Clipping Rustudio Terrain Editor
                                 TerrainInspectorPanel(
                                     activeMat = activeTerrainMat,
                                     onSelectMat = { activeTerrainMat = it },
@@ -808,7 +865,7 @@ private fun ActiveStudioWorkspace(
                                 )
                             } else {
                                 Column(modifier = Modifier.fillMaxSize()) {
-                                    // Dock Tabs: Explorer | Properties | Output
+                                    // Rustudio Dock Tabs: Explorer | Properties | Output
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -872,7 +929,7 @@ private fun ActiveStudioWorkspace(
                                             }
                                         }
                                         else -> {
-                                            // Output Console
+                                            // Rustudio Output Console
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxSize()
