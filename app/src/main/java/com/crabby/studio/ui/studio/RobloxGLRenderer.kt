@@ -296,10 +296,11 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
 
     private fun detectPartType(obj: SceneObject): Int {
         if (obj.className == SceneClassName.SpawnLocation) return 2
-        val isLargeGround = (obj.size.x >= 40f && obj.size.z >= 40f && obj.size.y <= 4f)
+        val isLargeGround = (obj.size.x >= 40f && obj.size.z >= 40f && obj.size.y <= 24f)
         val isBaseplateName = obj.name.contains("Baseplate", ignoreCase = true)
-        if (isBaseplateName || (isLargeGround && (obj.material == PartMaterial.SmoothPlastic || obj.material == PartMaterial.Plastic))) {
-            return 1
+        if (isBaseplateName || isLargeGround) {
+            if (obj.material == PartMaterial.Plastic) return 4
+            if (obj.material == PartMaterial.SmoothPlastic) return 1
         }
         return 0
     }
@@ -718,7 +719,7 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
             uniform vec3 uColor;
             uniform float uAlpha;
             uniform int uMaterial;
-            uniform int uPartType; // 0=normal, 1=baseplate grid, 2=spawnLocation, 3=R6 head
+            uniform int uPartType; // 0=normal, 1=modern baseplate grid, 2=spawnLocation, 3=R6 head, 4=classic studded baseplate
             uniform vec3 uCamPos;
             uniform vec3 uSunDir;
             uniform vec3 uFogColor;
@@ -814,6 +815,29 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
                         albedo *= mix(0.62, 1.0, ao);
                     }
                     roughness = 0.72;
+                }
+
+                // 1b. Classic Roblox Baseplate (Dark Stone Grey 1x1 raised plastic studs, no 4x4 grid)
+                if (uPartType == 4 && N.y > 0.75) {
+                    float studFade = 1.0 - smoothstep(26.0, 95.0, camDist);
+                    float aa = clamp(camDist * 0.0028, 0.015, 0.16);
+                    vec2 cell = fract(vWorldPos.xz) - vec2(0.5, 0.5);
+                    float dist = length(cell);
+
+                    // Raised circular stud cap + directional bevel highlight/shadow
+                    float cap = 1.0 - smoothstep(0.28 - aa, 0.28 + aa, dist);
+                    float ringOuter = 1.0 - smoothstep(0.32 - aa, 0.32 + aa, dist);
+                    float rimMask = clamp(ringOuter - cap, 0.0, 1.0);
+                    float bevelLight = clamp(dot(normalize(cell + vec2(0.0001)), normalize(uSunDir.xz)), -1.0, 1.0);
+
+                    // Subtle 1x1 seam between studs + crisp raised stud shading
+                    vec2 edgeD = min(fract(vWorldPos.xz), 1.0 - fract(vWorldPos.xz));
+                    float seam = (1.0 - smoothstep(0.012, 0.026 + aa, min(edgeD.x, edgeD.y))) * 0.12;
+
+                    albedo *= mix(1.0, 0.90, seam * studFade);
+                    albedo = mix(albedo, albedo * 1.11, cap * 0.65 * studFade);
+                    albedo = mix(albedo, albedo * mix(0.66, 1.28, bevelLight * 0.5 + 0.5), rimMask * 0.85 * studFade);
+                    roughness = 0.52;
                 }
 
                 // 2. Authentic Roblox SpawnLocation 8-Point Starburst Decal + Bevel

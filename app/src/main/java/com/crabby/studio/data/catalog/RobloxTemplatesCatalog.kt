@@ -28,7 +28,7 @@ object RobloxTemplatesCatalog {
 
     val allTemplates: List<RobloxTemplateInfo> = listOf(
         RobloxTemplateInfo("Baseplate", "Baseplate", "Base", "Modern smooth concrete baseplate with stud grid & SpawnLocation", 0xFF6BA8FF, 0xFF5FA8F5),
-        RobloxTemplateInfo("Classic Baseplate", "Classic Baseplate", "Base", "Classic 2021 dark grey Roblox baseplate & neutral spawn pad", 0xFF8C92A4, 0xFF66A6F0),
+        RobloxTemplateInfo("Classic Baseplate", "Classic Baseplate", "Base", "Classic dark stone grey 512x512 studded Roblox baseplate", 0xFF8C92A4, 0xFF66A6F0),
         RobloxTemplateInfo("Flat Terrain", "Flat Terrain", "Base", "Lush green grass terrain plains with trees and border hills", 0xFF4CAF50, 0xFF62B8FF),
         RobloxTemplateInfo("Obby", "Obby", "Gameplay", "Multi-stage neon obstacle course, lava kill-bricks & checkpoints", 0xFFFF6B9D, 0xFF58A6FF),
         RobloxTemplateInfo("Racing", "Racing", "Gameplay", "Asphalt oval speedway, curbs, finish gantry, grandstands & race car", 0xFFFF5252, 0xFF66B2FF),
@@ -95,8 +95,7 @@ object RobloxTemplatesCatalog {
             "Classic Baseplate" -> CrabbyProject(
                 id = id, name = name, template = info.name, createdAt = now, updatedAt = now, accentHex = info.accentHex,
                 objects = listOf(
-                    part("Baseplate", Vec3(0f, -1f, 0f), Vec3(400f, 2f, 400f), 0xFF635F62, mat = PartMaterial.Plastic),
-                    part("SpawnLocation", Vec3(0f, 0.5f, 0f), Vec3(6f, 1f, 6f), 0xFFD4D7DC, cls = SceneClassName.SpawnLocation, mat = PartMaterial.Plastic)
+                    part("Baseplate", Vec3(0f, -10f, 0f), Vec3(512f, 20f, 512f), 0xFF635F62, mat = PartMaterial.Plastic)
                 ),
                 scripts = listOf(
                     ScriptFile(
