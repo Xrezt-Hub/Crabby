@@ -108,30 +108,19 @@ object RobloxTemplatesCatalog {
             )
 
             "Flat Terrain" -> {
-                val terrain = mutableListOf<TerrainCell>()
-                for (gx in -5..5) {
-                    for (gz in -5..5) {
-                        val edge = kotlin.math.max(kotlin.math.abs(gx), kotlin.math.abs(gz))
-                        val h = if (edge >= 5) 3.2f else if (edge == 4) 1.6f else 1.0f
-                        terrain += TerrainCell(gx, gz, h, if (edge >= 5) TerrainMaterial.Rock else TerrainMaterial.Grass)
-                    }
-                }
-                val objs = mutableListOf(
-                    part("SpawnLocation", Vec3(0f, 1.5f, 4f), Vec3(6f, 1f, 6f), 0xFFE0E0E0, cls = SceneClassName.SpawnLocation)
+                val terrainFolderId = UUID.randomUUID().toString()
+                val objs = listOf(
+                    SceneObject(id = terrainFolderId, name = "Terrain", className = SceneClassName.Folder),
+                    part("Terrain_Grass", Vec3(0f, -8f, 0f), Vec3(512f, 16f, 512f), 0xFF628A3C, mat = PartMaterial.Grass, parentId = terrainFolderId)
                 )
-                objs += tree("Pine1", -10f, -8f, 1f)
-                objs += tree("Pine2", 11f, -6f, 1f)
-                objs += tree("Pine3", -8f, 10f, 1f)
-                objs += tree("Pine4", 9f, 9f, 1f)
                 CrabbyProject(
                     id = id, name = name, template = info.name, createdAt = now, updatedAt = now, accentHex = info.accentHex,
                     objects = objs,
-                    terrain = terrain,
                     scripts = listOf(
                         ScriptFile(
-                            name = "TerrainAmbience",
+                            name = "GameInit",
                             type = ScriptType.Script,
-                            content = "-- Flat Terrain Lighting Setup\nlocal Lighting = game:GetService(\"Lighting\")\nLighting.ClockTime = 14\nLighting.Brightness = 2\n"
+                            content = "-- Official Roblox Flat Terrain\nlocal Lighting = game:GetService(\"Lighting\")\nLighting.ClockTime = 14\n"
                         )
                     )
                 )

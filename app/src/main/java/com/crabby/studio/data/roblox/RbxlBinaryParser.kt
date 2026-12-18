@@ -245,7 +245,7 @@ object RbxlBinaryParser {
         }
 
         require(objects.any { !it.className.isContainer }) {
-            "No renderable 3D parts or terrain found in Roblox .rbxl file"
+            "No 3D parts/terrain (inst=${instances.size}, sstr=${sharedStrings.size}, grid=${terrainInst?.smoothGrid?.size ?: -1})"
         }
 
         if (scripts.isEmpty()) {
@@ -540,7 +540,7 @@ object RbxlBinaryParser {
                 }
                 if (i + n > cells) break
 
-                if (mat != 0 && occ >= 64) {
+                if (mat != 0 && occ > 0) {
                     var idx = i
                     val end = i + n
                     while (idx < end) {

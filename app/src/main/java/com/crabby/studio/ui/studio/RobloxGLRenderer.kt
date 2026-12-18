@@ -733,6 +733,28 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
                 return fract(p.x * p.y);
             }
 
+            float vnoise2(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                float a = hash21(i);
+                float b = hash21(i + vec2(1.0, 0.0));
+                float c = hash21(i + vec2(0.0, 1.0));
+                float d = hash21(i + vec2(1.0, 1.0));
+                return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+            }
+
+            float fbm2(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                for (int i = 0; i < 3; i++) {
+                    v += a * vnoise2(p);
+                    p *= 2.07;
+                    a *= 0.5;
+                }
+                return v;
+            }
+
             // Exact Roblox Studio / Rustudio rational tonemapper (shader.wgsl L175)
             vec3 robloxTonemap(vec3 x) {
                 vec3 y = max(x, vec3(0.0));
@@ -843,13 +865,20 @@ class RobloxGLRenderer : GLSurfaceView.Renderer {
                 } else if (uMaterial == 5) {
                     roughness = 0.12;
                 } else if (uMaterial == 6 || uMaterial == 8) {
-                    float n = hash21(floor(vWorldPos.xz * 2.5 + vWorldPos.yy * 2.5));
-                    albedo *= mix(0.86, 1.10, n);
-                    roughness = 0.68;
+                    float n = fbm2(vWorldPos.xz * 0.45 + vWorldPos.yy * 0.55);
+                    float fine = vnoise2(vWorldPos.xz * 2.2 + vWorldPos.yy * 2.2);
+                    albedo *= mix(0.84, 1.14, n * 0.72 + fine * 0.28);
+                    roughness = 0.74;
                 } else if (uMaterial == 7) {
-                    float n = hash21(floor(vWorldPos.xz * 3.0));
-                    albedo *= mix(0.82, 1.14, n);
-                    roughness = 0.88;
+                    // Smooth Roblox Studio / Rustudio organic terrain grass with earthy cliff sides
+                    float macro = fbm2(vWorldPos.xz * 0.085);
+                    float blades = vnoise2(vWorldPos.xz * 1.65);
+                    float grassVar = macro * 0.68 + blades * 0.32;
+                    vec3 grassCol = albedo * mix(0.84, 1.18, grassVar);
+                    vec3 dirtCol = vec3(0.14, 0.10, 0.065) * mix(0.85, 1.15, macro);
+                    float topMask = smoothstep(0.45, 0.78, N.y);
+                    albedo = mix(dirtCol, grassCol, topMask);
+                    roughness = 0.90;
                 }
 
                 // Subtle vertical edge contact darkening on side faces near ground y=0
