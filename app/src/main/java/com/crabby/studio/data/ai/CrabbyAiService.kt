@@ -36,8 +36,30 @@ class CrabbyAiService {
             return@withContext "Crabby couldn't reach Gemini (${live.exceptionOrNull()?.message}). Falling back to Built-in Luau Engine:\n\n" +
                 builtInLuauReply(prompt, activeProject)
         }
+        if (apiKey.isNotEmpty() && settings.aiProvider == "OPENROUTER") {
+            val live = runCatching {
+                callOpenAiCompatibleApi(
+                    endpoint = "https://openrouter.ai/api/v1/chat/completions",
+                    prompt = prompt,
+                    apiKey = apiKey,
+                    model = settings.aiModel.ifBlank { "meta-llama/llama-3.3-70b-instruct:free" },
+                    project = activeProject
+                )
+            }
+            if (live.isSuccess) return@withContext live.getOrThrow()
+            return@withContext "Crabby couldn't reach OpenRouter (${live.exceptionOrNull()?.message}). Falling back to Built-in Luau Engine:\n\n" +
+                builtInLuauReply(prompt, activeProject)
+        }
         if (apiKey.isNotEmpty() && settings.aiProvider == "OPENAI") {
-            val live = runCatching { callOpenAiApi(prompt, apiKey, settings.aiModel, activeProject) }
+            val live = runCatching {
+                callOpenAiCompatibleApi(
+                    endpoint = "https://api.openai.com/v1/chat/completions",
+                    prompt = prompt,
+                    apiKey = apiKey,
+                    model = settings.aiModel.ifBlank { "gpt-4o-mini" },
+                    project = activeProject
+                )
+            }
             if (live.isSuccess) return@withContext live.getOrThrow()
             return@withContext "Crabby couldn't reach OpenAI (${live.exceptionOrNull()?.message}). Falling back to Built-in Luau Engine:\n\n" +
                 builtInLuauReply(prompt, activeProject)
@@ -82,18 +104,25 @@ class CrabbyAiService {
         }
     }
 
-    private fun callOpenAiApi(prompt: String, apiKey: String, model: String, project: CrabbyProject?): String {
-        val safeModel = model.ifBlank { "gpt-4o-mini" }
+    private fun callOpenAiCompatibleApi(
+        endpoint: String,
+        prompt: String,
+        apiKey: String,
+        model: String,
+        project: CrabbyProject?
+    ): String {
         val payload = JSONObject().apply {
-            put("model", safeModel)
+            put("model", model)
             put("messages", JSONArray().apply {
                 put(JSONObject().put("role", "system").put("content", systemContext(project)))
                 put(JSONObject().put("role", "user").put("content", prompt))
             })
         }
         val req = Request.Builder()
-            .url("https://api.openai.com/v1/chat/completions")
+            .url(endpoint)
             .addHeader("Authorization", "Bearer $apiKey")
+            .addHeader("HTTP-Referer", "https://github.com/Xrezt-Hub/Crabby")
+            .addHeader("X-Title", "Crabby Studio")
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
 
