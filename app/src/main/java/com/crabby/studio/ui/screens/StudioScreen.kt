@@ -562,7 +562,11 @@ private fun ActiveStudioWorkspace(
             }
 
             // Right Action Controls: Play/Stop, .rbxlx, Forge, Publish, Sidebar Toggle
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (state.studioSubMode == 0) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -585,7 +589,9 @@ private fun ActiveStudioWorkspace(
                                 if (isPlayMode) "Stop" else "Play",
                                 color = if (isPlayMode) Color(0xFFFF8A80) else Color(0xFF69F0AE),
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -603,7 +609,7 @@ private fun ActiveStudioWorkspace(
                     ) {
                         Icon(Icons.Rounded.IosShare, contentDescription = "Export .rbxlx", tint = palette.textPrimary, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text(".rbxlx", color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text(".rbxlx", color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                 }
                 Surface(
@@ -618,7 +624,7 @@ private fun ActiveStudioWorkspace(
                     ) {
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = "Crabby Forge AI", tint = Color(0xFF00F0FF), modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text("Forge", color = Color(0xFF00F0FF), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Forge", color = Color(0xFF00F0FF), fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
                 Surface(
@@ -633,7 +639,7 @@ private fun ActiveStudioWorkspace(
                     ) {
                         Icon(Icons.Rounded.Publish, contentDescription = "Publish to Roblox", tint = palette.accentSoft, modifier = Modifier.size(13.dp))
                         Spacer(Modifier.width(3.dp))
-                        Text("Publish", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Publish", color = palette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                 }
                 if (state.studioSubMode == 0 && !isPlayMode) {
