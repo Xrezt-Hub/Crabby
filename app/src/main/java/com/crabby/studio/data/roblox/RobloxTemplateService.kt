@@ -40,17 +40,20 @@ data class TemplateDownloadResult(
 )
 
 /**
- * Ported directly from Rustudio (`src/start_page/templates.rs` & `crates/rustudio-account/src/cloud.rs`):
+ * Ported directly from Rustudio (`src/start_page/templates.rs`, `crates/rustudio-account/src/cloud.rs` & `session.rs`):
  * 1. Fetches Roblox Studio's live template catalog from `https://develop.roblox.com/v1/gametemplates` (public, no login needed).
  * 2. Fetches official 256x256 Roblox template thumbnails from `https://thumbnails.roblox.com/v1/games/icons` (public, cached on disk).
  * 3. Downloads real Roblox `.rbxl` / `.rbxlx` template place files from `https://assetdelivery.roblox.com/v2/assetId/<placeId>`
- *    (with `.ROBLOSECURITY` session cookie when signed in, or public uncopylocked access) and caches them locally.
+ *    using Roblox Studio's exact User-Agent and `.ROBLOSECURITY` session cookie, caches them locally, and parses both Zstd & LZ4 `.rbxl`.
  */
 object RobloxTemplateService {
 
+    private const val STUDIO_ASSET_USER_AGENT =
+        "RobloxStudio/WinInet RobloxApp/0.744.0.7441077 (GlobalDist; RobloxDirectDownload)"
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(25, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -77,9 +80,6 @@ object RobloxTemplateService {
         OfficialRobloxTemplate(4594822820L, 13165709401L, "Modern City", RobloxTemplateKind.THEME, "City", 0xFF7C4DFF, 0xFF4678C9)
     )
 
-    /**
-     * Fetches the live official Roblox Studio template list from develop.roblox.com/v1/gametemplates.
-     */
     suspend fun fetchOfficialTemplates(): List<OfficialRobloxTemplate> = withContext(Dispatchers.IO) {
         runCatching {
             val req = Request.Builder()
@@ -121,10 +121,6 @@ object RobloxTemplateService {
         }.getOrElse { measuredOfficialTemplates }
     }
 
-    /**
-     * Fetches official 256x256 Roblox template thumbnails from thumbnails.roblox.com/v1/games/icons
-     * and caches them under cacheDir/roblox_template_icons/<universeId>.png.
-     */
     suspend fun fetchTemplateIcons(
         context: Context,
         templates: List<OfficialRobloxTemplate>
@@ -178,8 +174,9 @@ object RobloxTemplateService {
     }
 
     /**
-     * Downloads the real Roblox `.rbxl` / `.rbxlx` template place file from assetdelivery.roblox.com/v2/assetId/<placeId>
-     * (matching Rustudio `cloud.rs::descriptor` + `download`), caches it locally, and decodes it into a CrabbyProject.
+     * Downloads the REAL Roblox `.rbxl` / `.rbxlx` template place file from Roblox AssetDelivery
+     * (matching Rustudio `cloud.rs::descriptor` + `download` + `session.rs::STUDIO_ASSET_USER_AGENT`),
+     * caches it locally, and decodes it (both Zstd & LZ4 chunks) into a CrabbyProject.
      */
     suspend fun downloadAndParseTemplate(
         context: Context,
@@ -192,20 +189,25 @@ object RobloxTemplateService {
             ?.filter { it.name.startsWith("v") && (it.name.endsWith(".rbxl") || it.name.endsWith(".rbxlx")) }
             ?.maxByOrNull { it.lastModified() }
 
-        // Try downloading from Roblox Asset Delivery v2 first
+        val cookie = robloxCookieOrToken?.trim().orEmpty()
+
+        // Try downloading from Roblox Asset Delivery v2 (with v1 fallback), matching Rustudio
         val downloaded = runCatching {
             val descBuilder = Request.Builder()
                 .url("https://assetdelivery.roblox.com/v2/assetId/${template.placeId}")
                 .header("Accept", "application/json")
-                .header("User-Agent", "RobloxStudio/WinInet")
+                .header("User-Agent", STUDIO_ASSET_USER_AGENT)
+                .header("Roblox-Place-Id", template.placeId.toString())
 
-            val cookie = robloxCookieOrToken?.trim().orEmpty()
-            if (cookie.isNotBlank() && cookie.contains("WARNING:-DO-NOT-SHARE")) {
+            if (cookie.isNotBlank()) {
                 descBuilder.header("Cookie", ".ROBLOSECURITY=$cookie")
             }
 
             client.newCall(descBuilder.build()).execute().use { resp ->
                 val text = resp.body?.string().orEmpty()
+                if (resp.code == 401 || resp.code == 403) {
+                    error("Sign in to Roblox first to download official ${template.name} (.rbxl)")
+                }
                 val versionNum = resp.header("roblox-assetversionnumber")?.trim()?.toLongOrNull() ?: 0L
                 val json = JSONObject(text)
                 val locations = json.optJSONArray("locations")
@@ -216,7 +218,13 @@ object RobloxTemplateService {
                     error("Roblox AssetDelivery: $errMsg")
                 }
 
-                client.newCall(Request.Builder().url(cdnUrl).get().build()).execute().use { cdnResp ->
+                val cdnReq = Request.Builder()
+                    .url(cdnUrl)
+                    .header("User-Agent", STUDIO_ASSET_USER_AGENT)
+                    .get()
+                    .build()
+
+                client.newCall(cdnReq).execute().use { cdnResp ->
                     if (!cdnResp.isSuccessful) error("CDN download HTTP ${cdnResp.code}")
                     val bytes = cdnResp.body?.bytes() ?: error("Empty place file")
                     val isXml = bytes.size >= 7 &&
@@ -225,7 +233,7 @@ object RobloxTemplateService {
                     val ext = if (isXml) "rbxlx" else "rbxl"
                     val target = File(cacheDir, "v$versionNum.$ext")
                     target.writeBytes(bytes)
-                    Pair(bytes, "Roblox CDN v$versionNum")
+                    Pair(bytes, "Official Roblox CDN v$versionNum")
                 }
             }
         }

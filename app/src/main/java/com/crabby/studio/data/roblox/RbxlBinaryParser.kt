@@ -7,6 +7,7 @@ import com.crabby.studio.data.model.SceneObject
 import com.crabby.studio.data.model.ScriptFile
 import com.crabby.studio.data.model.ScriptType
 import com.crabby.studio.data.model.Vec3
+import com.github.luben.zstd.Zstd
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -15,12 +16,13 @@ import kotlin.math.atan2
 import kotlin.math.min
 
 /**
- * Pure-Kotlin Roblox Binary Place/Model (.rbxl / .rbxm) parser.
- * Decodes official Roblox binary files downloaded from assetdelivery.roblox.com:
- * - Validates <roblox! binary header
- * - Decompresses LZ4 chunks (uncompressed & LZ4-compressed INST/PROP/PRNT/END chunks)
- * - Decodes interleaved Int32/Ref/Float32/Vector3/CFrame/Color3/Color3uint8/Bool/String/Enum streams
- * - Reconstructs SceneObjects (Parts, SpawnLocations, Wedges, MeshParts, Models, Folders) & Luau Scripts
+ * Full Roblox Binary Place/Model (.rbxl / .rbxm) parser with BOTH Zstd (zstd-jni) and LZ4 support.
+ * Decodes real official Roblox Studio template `.rbxl` files downloaded from assetdelivery.roblox.com:
+ * - Validates `<roblox!` binary header
+ * - Decompresses Zstd (0x28 0xB5 0x2F 0xFD), LZ4, and uncompressed INST/PROP/PRNT/END chunks
+ * - Decodes interleaved Int32/Ref/Float32/Vector3/CFrame/Color3/Color3uint8/BrickColor/Bool/String/Enum streams
+ * - Reconstructs Workspace 3D hierarchy (Parts, SpawnLocations, Wedges, Spheres, Cylinders, MeshParts, Models, Folders)
+ *   and Luau Scripts (Script, LocalScript, ModuleScript)
  */
 object RbxlBinaryParser {
 
@@ -39,6 +41,7 @@ object RbxlBinaryParser {
         var rotDeg: Vec3 = Vec3(),
         var size: Vec3 = Vec3(4f, 1.2f, 2f),
         var colorHex: Long = 0xFFA3A2A5,
+        var hasExplicitColor: Boolean = false,
         var materialEnum: Int = 256,
         var shapeEnum: Int = 1,
         var transparency: Float = 0f,
@@ -95,8 +98,7 @@ object RbxlBinaryParser {
                     rawChunk[1] == 0xB5.toByte() &&
                     rawChunk[2] == 0x2F.toByte() &&
                     rawChunk[3] == 0xFD.toByte() -> {
-                    // Zstd-compressed chunk: skip gracefully without crashing
-                    continue
+                    Zstd.decompress(rawChunk, uncompressedLen)
                 }
                 else -> decompressLz4Block(rawChunk, uncompressedLen)
             }
@@ -113,21 +115,19 @@ object RbxlBinaryParser {
         val objects = mutableListOf<SceneObject>()
         val scripts = mutableListOf<ScriptFile>()
 
-        // Find root Workspace / ServerScriptService referents for clean hierarchy
         val workspaceRefs = instances.values.filter { it.className == "Workspace" }.map { it.referent }.toSet()
 
         fun isUnderWorkspace(ref: Int): Boolean {
             var cur = ref
             var hops = 0
-            while (cur >= 0 && hops < 32) {
+            while (cur >= 0 && hops < 48) {
                 if (cur in workspaceRefs) return true
                 cur = instances[cur]?.parentRef ?: -1
                 hops++
             }
-            return workspaceRefs.isEmpty() // .rbxm model file with no Workspace wrapper
+            return workspaceRefs.isEmpty()
         }
 
-        // First assign UUIDs to all renderable / container instances
         val sortedInstances = instances.values.sortedBy { it.referent }
         for (inst in sortedInstances) {
             when (inst.className) {
@@ -140,12 +140,12 @@ object RbxlBinaryParser {
             }
         }
 
-        // Cap at 600 parts so mobile OpenGL ES 2.0 stays smooth at 60fps
+        // Allow up to 1,200 parts for full official Roblox templates while keeping mobile GLES smooth
         var partCount = 0
         for (inst in sortedInstances) {
             when (inst.className) {
                 "Script", "LocalScript", "ModuleScript" -> {
-                    if (inst.source.isNotBlank() && scripts.size < 40) {
+                    if (inst.source.isNotBlank() && scripts.size < 60) {
                         val sType = when (inst.className) {
                             "LocalScript" -> ScriptType.LocalScript
                             "ModuleScript" -> ScriptType.ModuleScript
@@ -164,7 +164,7 @@ object RbxlBinaryParser {
                 "MeshPart", "UnionOperation", "Seat", "VehicleSeat", "Model", "Folder" -> {
                     val uuid = refToUuid[inst.referent] ?: continue
                     val isContainer = inst.className == "Model" || inst.className == "Folder"
-                    if (!isContainer && partCount >= 600) continue
+                    if (!isContainer && partCount >= 1200) continue
                     if (!isContainer) partCount++
 
                     val sceneCls = when (inst.className) {
@@ -206,7 +206,7 @@ object RbxlBinaryParser {
         }
 
         require(objects.any { !it.className.isContainer }) {
-            "No renderable 3D parts decoded from binary .rbxl (file may use Zstd-only chunks)"
+            "No renderable 3D parts found in Roblox .rbxl file"
         }
 
         if (scripts.isEmpty()) {
@@ -214,7 +214,7 @@ object RbxlBinaryParser {
                 ScriptFile(
                     name = "GameInit",
                     type = ScriptType.Script,
-                    content = "-- Imported from official Roblox template: $templateName\nprint(\"$projectName loaded!\")\n"
+                    content = "-- Official Roblox Studio template: $templateName\nprint(\"$projectName loaded!\")\n"
                 )
             )
         }
@@ -234,12 +234,14 @@ object RbxlBinaryParser {
         instances: MutableMap<Int, RawInstance>
     ) {
         val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        if (b.remaining() < 9) return
         val classId = b.int
         val nameLen = b.int
         if (nameLen < 0 || nameLen > b.remaining()) return
         val nameBytes = ByteArray(nameLen)
         b.get(nameBytes)
         val className = String(nameBytes, Charsets.UTF_8)
+        if (b.remaining() < 5) return
         /* objectFormat */ b.get()
         val count = b.int
         if (count <= 0 || count * 4 > b.remaining()) return
@@ -257,6 +259,7 @@ object RbxlBinaryParser {
         instances: MutableMap<Int, RawInstance>
     ) {
         val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        if (b.remaining() < 9) return
         val classId = b.int
         val refs = classToRefs[classId] ?: return
         val count = refs.size
@@ -308,6 +311,17 @@ object RbxlBinaryParser {
                     if (propName == "Transparency") inst.transparency = vals[i]
                 }
             }
+            0x0B -> { // BrickColor (interleaved uint32)
+                val vals = readInterleavedRawUint32(b, count)
+                if (propName == "BrickColor") {
+                    for (i in 0 until min(count, vals.size)) {
+                        val inst = instances[refs[i]] ?: continue
+                        if (!inst.hasExplicitColor) {
+                            inst.colorHex = brickColorToArgb(vals[i])
+                        }
+                    }
+                }
+            }
             0x0C -> { // Color3 (3 interleaved float streams)
                 val rs = readInterleavedRobloxFloat(b, count)
                 val gs = readInterleavedRobloxFloat(b, count)
@@ -317,7 +331,10 @@ object RbxlBinaryParser {
                         val r = (rs[i].coerceIn(0f, 1f) * 255f).toInt()
                         val g = (gs[i].coerceIn(0f, 1f) * 255f).toInt()
                         val bl = (bs[i].coerceIn(0f, 1f) * 255f).toInt()
-                        instances[refs[i]]?.colorHex = (0xFFL shl 24) or (r.toLong() shl 16) or (g.toLong() shl 8) or bl.toLong()
+                        instances[refs[i]]?.let {
+                            it.colorHex = (0xFFL shl 24) or (r.toLong() shl 16) or (g.toLong() shl 8) or bl.toLong()
+                            it.hasExplicitColor = true
+                        }
                     }
                 }
             }
@@ -375,7 +392,10 @@ object RbxlBinaryParser {
                         val r = rs[i].toInt() and 0xFF
                         val g = gs[i].toInt() and 0xFF
                         val bl = bs[i].toInt() and 0xFF
-                        instances[refs[i]]?.colorHex = (0xFFL shl 24) or (r.toLong() shl 16) or (g.toLong() shl 8) or bl.toLong()
+                        instances[refs[i]]?.let {
+                            it.colorHex = (0xFFL shl 24) or (r.toLong() shl 16) or (g.toLong() shl 8) or bl.toLong()
+                            it.hasExplicitColor = true
+                        }
                     }
                 }
             }
@@ -459,7 +479,33 @@ object RbxlBinaryParser {
         0x06 -> Vec3(-90f, 0f, 0f)
         0x09 -> Vec3(0f, 90f, 0f)
         0x0D -> Vec3(0f, -90f, 0f)
+        0x11 -> Vec3(0f, 0f, 90f)
+        0x14 -> Vec3(0f, 0f, -90f)
+        0x17 -> Vec3(180f, 0f, 0f)
         else -> Vec3(0f, 0f, 0f)
+    }
+
+    private fun brickColorToArgb(num: Int): Long = when (num) {
+        1 -> 0xFFF2F3F3
+        21 -> 0xFFC4281C
+        23 -> 0xFF0D69AC
+        24 -> 0xFFF5CD30
+        26 -> 0xFF1B2A35
+        28 -> 0xFF287F47
+        37 -> 0xFF4B974B
+        102 -> 0xFF6E99CA
+        104 -> 0xFF6B327C
+        106 -> 0xFFDA8541
+        192 -> 0xFF694028
+        194 -> 0xFFA3A2A5
+        199 -> 0xFF635F62
+        1001 -> 0xFFF8F8F8
+        1002 -> 0xFFCDCDCD
+        1003 -> 0xFF111111
+        1004 -> 0xFFFF0000
+        1010 -> 0xFF0000FF
+        1020 -> 0xFF00FF00
+        else -> 0xFFA3A2A5
     }
 
     private fun mapMaterialEnum(mat: Int): PartMaterial = when (mat) {
