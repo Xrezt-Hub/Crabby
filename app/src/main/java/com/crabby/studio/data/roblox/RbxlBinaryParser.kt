@@ -147,9 +147,9 @@ object RbxlBinaryParser {
                 "Script", "LocalScript", "ModuleScript" -> {
                     if (inst.source.isNotBlank() && scripts.size < 40) {
                         val sType = when (inst.className) {
-                            "LocalScript" -> ScriptType.LOCAL_SCRIPT
-                            "ModuleScript" -> ScriptType.MODULE_SCRIPT
-                            else -> ScriptType.SERVER_SCRIPT
+                            "LocalScript" -> ScriptType.LocalScript
+                            "ModuleScript" -> ScriptType.ModuleScript
+                            else -> ScriptType.Script
                         }
                         scripts.add(
                             ScriptFile(
@@ -213,7 +213,7 @@ object RbxlBinaryParser {
             scripts.add(
                 ScriptFile(
                     name = "GameInit",
-                    type = ScriptType.SERVER_SCRIPT,
+                    type = ScriptType.Script,
                     content = "-- Imported from official Roblox template: $templateName\nprint(\"$projectName loaded!\")\n"
                 )
             )

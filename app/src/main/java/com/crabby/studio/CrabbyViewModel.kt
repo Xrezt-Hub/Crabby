@@ -32,7 +32,9 @@ import com.crabby.studio.data.model.ScriptType
 import com.crabby.studio.data.model.TerrainCell
 import com.crabby.studio.data.model.TerrainMaterial
 import com.crabby.studio.data.model.Vec3
+import com.crabby.studio.data.roblox.OfficialRobloxTemplate
 import com.crabby.studio.data.roblox.RbxlxSerializer
+import com.crabby.studio.data.roblox.RobloxTemplateService
 import com.crabby.studio.data.roblox.RobloxOpenCloudService
 import com.crabby.studio.data.storage.CrabbyRepository
 import com.crabby.studio.ui.components.MainTab
@@ -76,6 +78,9 @@ data class CrabbyUiState(
     val publishMessage: String? = null,
     val publishError: String? = null,
     val loadedUniverse: RobloxUniverseInfo? = null,
+    val officialTemplates: List<OfficialRobloxTemplate> = RobloxTemplateService.measuredOfficialTemplates,
+    val templateIconPaths: Map<Long, String> = emptyMap(),
+    val loadingTemplatePlaceId: Long? = null,
     val statusBanner: String? = null
 ) {
     val activeProject: CrabbyProject?
@@ -142,6 +147,7 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(mcpLogs = logs) }
             }
         }
+        refreshOfficialRobloxTemplates()
         viewModelScope.launch {
             CrabbyMcpRuntime.projectsVersion.collect { version ->
                 if (version > 0L) {
@@ -682,6 +688,77 @@ class CrabbyViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // ─── Project Management ──────────────────────────────────────────────────────
+
+    fun refreshOfficialRobloxTemplates() {
+        viewModelScope.launch {
+            val templates = RobloxTemplateService.fetchOfficialTemplates()
+            _uiState.update { it.copy(officialTemplates = templates) }
+            val icons = RobloxTemplateService.fetchTemplateIcons(appContext, templates)
+            if (icons.isNotEmpty()) {
+                _uiState.update { it.copy(templateIconPaths = icons) }
+            }
+        }
+    }
+
+    /**
+     * Ported from Rustudio: downloads the REAL Roblox Studio template place (.rbxl/.rbxlx)
+     * from assetdelivery.roblox.com/v2/assetId/<placeId>, caches it locally, parses it into
+     * 3D SceneObjects + Luau scripts, and falls back to the built-in template if offline/auth-gated.
+     */
+    fun createProjectFromOfficialTemplate(
+        template: OfficialRobloxTemplate,
+        customName: String = "",
+        openImmediately: Boolean = true
+    ) {
+        val safeName = customName.trim().ifBlank { template.name }
+        if (_uiState.value.loadingTemplatePlaceId != null) return
+
+        _uiState.update {
+            it.copy(
+                loadingTemplatePlaceId = template.placeId,
+                statusBanner = "Fetching ${template.name} (Place ${template.placeId}) from Roblox..."
+            )
+        }
+
+        viewModelScope.launch {
+            val cookie = _uiState.value.session.accessToken.takeIf { it.isNotBlank() }
+            val result = RobloxTemplateService.downloadAndParseTemplate(
+                context = appContext,
+                template = template,
+                projectName = safeName,
+                robloxCookieOrToken = cookie
+            )
+
+            val (proj, banner) = result.fold(
+                onSuccess = { dl ->
+                    Pair(dl.project, "Loaded official ${template.name} (${dl.sourceLabel} • ${dl.project.objects.size} parts)")
+                },
+                onFailure = { err ->
+                    val fallback = repo.createProjectFromTemplate(safeName, template.localFallbackId)
+                        .copy(template = template.name, accentHex = template.accentHex)
+                    val reason = err.message?.take(60) ?: "offline"
+                    Pair(fallback, "Loaded ${template.name} built-in ($reason)")
+                }
+            )
+
+            val updated = listOf(proj) + _uiState.value.projects
+            repo.saveProjects(updated)
+            if (openImmediately) CrabbyMcpRuntime.activeProjectIdHint = proj.id
+            _uiState.update {
+                it.copy(
+                    projects = updated,
+                    activeProjectId = if (openImmediately) proj.id else it.activeProjectId,
+                    selectedObjectId = if (openImmediately) null else it.selectedObjectId,
+                    openScriptIds = if (openImmediately) proj.scripts.take(1).map { s -> s.id } else it.openScriptIds,
+                    activeScriptId = if (openImmediately) proj.scripts.firstOrNull()?.id else it.activeScriptId,
+                    studioSubMode = if (openImmediately) 0 else it.studioSubMode,
+                    loadingTemplatePlaceId = null,
+                    storageBytes = repo.calculateStorageBytes(),
+                    statusBanner = banner
+                )
+            }
+        }
+    }
 
     fun createProject(name: String, template: String, openImmediately: Boolean = true) {
         val safeName = name.trim().ifBlank { "Untitled Experience" }
