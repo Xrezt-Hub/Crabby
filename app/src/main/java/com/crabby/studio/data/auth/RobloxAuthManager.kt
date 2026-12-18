@@ -361,7 +361,7 @@ class RobloxAuthManager {
                 builder.header("Cookie", cookieStr)
             }
 
-            client.newCall(builder.build()).execute().use { resp ->
+            val reply = client.newCall(builder.build()).execute().use { resp ->
                 mergeHandshakeCookies(resp.headers)
                 val freshCsrf = resp.header("x-csrf-token")?.trim()?.takeIf { it.isNotEmpty() }
                 val challenged = resp.header("rblx-challenge-id") != null
@@ -370,14 +370,15 @@ class RobloxAuthManager {
                 val text = resp.body?.string().orEmpty()
 
                 if (!roblosecurity.isNullOrBlank()) {
-                    return QuickHttpReply(status, text, challenged, roblosecurity)
-                }
-                if (status == 403 && !challenged && freshCsrf != null && freshCsrf != quickCsrfToken) {
+                    QuickHttpReply(status, text, challenged, roblosecurity)
+                } else if (status == 403 && !challenged && freshCsrf != null && freshCsrf != quickCsrfToken) {
                     quickCsrfToken = freshCsrf
-                    continue
+                    null
+                } else {
+                    QuickHttpReply(status, text, challenged, null)
                 }
-                return QuickHttpReply(status, text, challenged, null)
             }
+            if (reply != null) return reply
         }
         error("Roblox kept refusing the CSRF token for Quick Sign-In")
     }
